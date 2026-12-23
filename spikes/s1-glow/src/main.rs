@@ -125,7 +125,7 @@ fn main() -> eframe::Result {
     let v: Vec<String> = std::env::args().collect(); let has = |s: &str| v.iter().any(|a| a == s); let val = |s: &str| v.iter().position(|a| a == s).and_then(|i| v.get(i + 1).cloned());
     let a = Args { empty: has("--empty"), acrylic: has("--acrylic"), mv: has("--move"), shot: val("--shot"), secs: val("--secs").and_then(|s| s.parse().ok()).unwrap_or(0.0) };
     let o = eframe::NativeOptions { renderer: eframe::Renderer::Glow, viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([940.0, 600.0]).with_decorations(false).with_transparent(a.acrylic), ..Default::default() };
-    eframe::run_native("Saite S1", o, Box::new(move |cc| {
+    eframe::run_native("Spotify Lite S1", o, Box::new(move |cc| {
         let mut f = FontDefinitions::empty(); f.font_data.insert("s".into(), Arc::new(FontData::from_owned(std::fs::read("C:/Windows/Fonts/SegUIVar.ttf")?)));
         for k in [FontFamily::Proportional, FontFamily::Monospace] { f.families.insert(k, vec!["s".into()]); } cc.egui_ctx.set_fonts(f);
         if a.acrylic { println!("Acryl: {:?}", window_vibrancy::apply_acrylic(cc, None)); }

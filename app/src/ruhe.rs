@@ -297,7 +297,7 @@ mod tests {
             }
         };
         let (up, down) = (time(0.2, true), time(0.8, false));
-        assert!(up >= 80.0 && up < 200.0, "Anstieg {up} ms");
-        assert!(down >= 400.0 && down < 700.0, "Abfall {down} ms");
+        assert!((80.0..200.0).contains(&up), "Anstieg {up} ms");
+        assert!((400.0..700.0).contains(&down), "Abfall {down} ms");
     }
 }

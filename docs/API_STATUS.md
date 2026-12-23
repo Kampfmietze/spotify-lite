@@ -67,3 +67,18 @@ Nicht angefragt: `user-read-private` liefert Apps der Stufe „Personal“ laut 
 Unter `<cache_dir>/api`: `me`, `library`, `home`, `playlist/<id>/…` (je `snapshot_id`), `album/<id>/…` und `artist/<id>` (24 h),
 `liked/…` (nur als Ersatz ohne Verbindung). Dateien älter als 30 Tage räumt der Start weg, Abmelden löscht alles.
 Das Refresh-Token liegt nur in der Windows-Anmeldeinformationsverwaltung: Dienst „Spotify Lite“, Benutzer = Client ID.
+
+## Jams
+
+Stand 23.12.2026: **Über offizielle Schnittstellen lässt sich ein Jam weder starten noch beitreten oder verwalten.** In der App gibt es deshalb bisher keinen Jam-Knopf.
+
+| Geprüft | Ergebnis |
+|---|---|
+| WebSocket-Referenz (`https://developer.spotify.com/documentation/soloist/reference/websocket-api`) | kein Befehl und kein Ereignis für Jams |
+| `soloist --help`, `soloist ctl --help`, Änderungsliste | nichts zu Jams |
+| echte `playback_state`-Ereignisse der installierten Version, ohne laufenden Jam | kein Jam-Feld |
+| README von Soloist und Ankündigung (`https://developer.spotify.com/blog/2026-08-13-introducing-spotify-soloist`) | nennen Jam als Funktion, aber nicht, wie man ihn startet |
+
+In der Programmdatei stehen interne Namen wie `jam_session_id`. Dokumentiert sind sie nicht, deshalb nutzt die App sie nicht.
+
+**Offen:** ob ein Jam aus der offiziellen Spotify-App läuft, während Spotify Lite das Wiedergabegerät ist. Mitschnitt dafür: `soloist.exe ctl trace -D "%LOCALAPPDATA%\Spotify Lite\soloist\data"`. Klappt es, kommt ein Knopf mit Anleitung. Sonst bleibt es bei dieser Begründung.

@@ -129,6 +129,7 @@ impl Cleanup {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use lite_core::Me;
