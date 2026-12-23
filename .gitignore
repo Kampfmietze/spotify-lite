@@ -3,3 +3,4 @@ spikes/**/target/
 *.exe
 *.zip
 shots/
+.claude/
