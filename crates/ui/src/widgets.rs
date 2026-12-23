@@ -391,9 +391,10 @@ pub fn cover(ui: &Ui, rect: Rect, covers: &Covers, cx: &mut Cx<'_>) {
 
 /// Deckkraft einer Zeile, damit Listen auf den letzten 40 Punkten auslaufen. Am Listenanfang und -ende voll.
 pub fn edge_fade(row: Rect, view: Rect, at_top: bool, at_bottom: bool) -> f32 {
+    // 8 Punkte früher als die Zeilenmitte, damit am Rand keine angeschnittene Schrift steht
     let y = row.center().y;
-    let top = if at_top { 1.0 } else { (y - view.top()) / style::FADE };
-    let bottom = if at_bottom { 1.0 } else { (view.bottom() - y) / style::FADE };
+    let top = if at_top { 1.0 } else { (y - 8.0 - view.top()) / style::FADE };
+    let bottom = if at_bottom { 1.0 } else { (view.bottom() - y - 8.0) / style::FADE };
     top.min(bottom).clamp(0.0, 1.0)
 }
 

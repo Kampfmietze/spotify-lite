@@ -214,14 +214,19 @@ fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[sai
             continue;
         }
         let id = id.with(i);
-        widgets::faded(ui, id, r, a.fade(r), |ui| {
+        widgets::faded(ui, id, r, 1.0, |ui| {
             let resp = ui.interact(r, id.with("tile"), egui::Sense::click());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {}", it.name, it.sub)));
             widgets::state_fill(ui, &resp, r.expand(6.0), 8.0, false);
             widgets::focus_ring(ui, &resp, r.expand(6.0), 8.0, cx.accent);
             let c = Rect::from_min_size(r.min, Vec2::splat(g.tile));
-            widgets::cover(ui, c, &it.covers, cx);
+            // Cover bleiben unangetastet, erst ganz am Rand blenden sie als Ganzes mit aus.
+            let edge = Rect::from_min_max(c.min, pos2(c.right(), c.top() + 40.0));
+            let low = Rect::from_min_max(pos2(c.left(), c.bottom() - 40.0), c.max);
+            widgets::faded(ui, id.with("c"), c, a.fade(edge).max(a.fade(low)), |ui| widgets::cover(ui, c, &it.covers, cx));
             let y = c.bottom() + 8.0;
+            let label = Rect::from_min_size(pos2(r.left(), y), vec2(g.tile, 38.0));
+            ui.multiply_opacity(a.fade(label));
             widgets::text_tip(ui, id.with("n"), pos2(r.left(), y), &it.name, style::BODY, 1.0, g.tile);
             widgets::text(ui.painter(), pos2(r.left(), y + 20.0), &it.sub, style::SMALL, style::TEXT_DIM, g.tile);
             if resp.clicked() {
