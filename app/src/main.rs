@@ -6,6 +6,7 @@ mod fonts;
 mod install;
 mod logic;
 mod shot;
+mod szenario;
 mod textures;
 mod win;
 
@@ -42,8 +43,8 @@ struct App {
     slow_check: Instant,
     covered: bool,
     shot: Option<shot::Shot>,
+    scenario: Option<szenario::Scenario>,
     out: Vec<Action>,
-    start: Instant,
 }
 
 impl App {
@@ -101,8 +102,8 @@ impl App {
             slow_check: now,
             covered: false,
             shot,
+            scenario: args.scenario.filter(|_| args.demo).map(szenario::Scenario::new),
             out: Vec::new(),
-            start: now,
         })
     }
 
@@ -169,7 +170,7 @@ impl App {
         }
         if now.duration_since(self.slow_check) > Duration::from_millis(500) {
             self.slow_check = now;
-            self.covered = self.hwnd != 0 && self.shot.is_none() && win::covered(self.hwnd);
+            self.covered = self.hwnd != 0 && self.shot.is_none() && self.scenario.is_none() && win::covered(self.hwnd);
             self.logic.store.animate = self.shot.is_some() || win::animations_on();
         }
         // Nach dem Stopp schwingt die Saite noch 400 ms aus.
@@ -201,6 +202,9 @@ impl eframe::App for App {
     }
     fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
         if let Some(s) = &mut self.shot {
+            s.inject(raw);
+        }
+        if let Some(s) = &self.scenario {
             s.inject(raw);
         }
     }
@@ -269,9 +273,14 @@ impl eframe::App for App {
         } else {
             self.schedule(&ctx, focused);
         }
-        if std::env::var_os("SAITE_MESSEN").is_some() && self.start.elapsed().as_secs().is_multiple_of(10) {
-            // Nur für Messläufe: Texturspeicher, ohne Inhalte
-            eprintln!("Texturen {:.1} MB", self.textures.bytes() as f32 / 1048576.0);
+        if let Some(m) = &mut self.scenario
+            && m.frame(&mut self.logic, self.textures.bytes(), dt)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if self.scenario.is_some() {
+            // Der Messlauf muss auch in der Pause weiterzählen.
+            ctx.request_repaint_after_secs(1.0);
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
@@ -294,7 +303,14 @@ fn main() -> eframe::Result {
         .with_inner_size(size)
         .with_min_inner_size(style::WINDOW_MIN)
         .with_decorations(false)
-        .with_transparent(args.shot.is_none());
+        .with_transparent(args.shot.is_none())
+        // Aufnahmen und Messläufe sollen niemandem den Fokus stehlen.
+        .with_active(args.shot.is_none() && args.scenario.is_none())
+        .with_window_level(if args.shot.is_some() || args.scenario.is_some() {
+            egui::WindowLevel::AlwaysOnBottom
+        } else {
+            egui::WindowLevel::Normal
+        });
     if let Some(i) = icon() {
         vp = vp.with_icon(i);
     }

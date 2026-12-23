@@ -1,7 +1,10 @@
 //! Kleine Windows-Aufrufe: eine Instanz, Animationseffekte, Sichtbarkeit.
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, POINT, RECT},
-    System::Threading::CreateMutexW,
+    Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
+    System::{
+        ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
+        Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes},
+    },
     UI::WindowsAndMessaging::{
         FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, SPI_GETCLIENTAREAANIMATION, SW_RESTORE,
         SetForegroundWindow, ShowWindow, SystemParametersInfoW, WindowFromPoint,
@@ -54,4 +57,21 @@ pub fn covered(hwnd: isize) -> bool {
             top.is_null() || GetAncestor(top, GA_ROOT) != h
         })
     }
+}
+/// Privater Arbeitssatz in Byte, dieselbe Zahl wie `WorkingSetPrivate`.
+pub fn private_working_set() -> usize {
+    let mut m = PROCESS_MEMORY_COUNTERS_EX2::default();
+    let size = size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32;
+    m.cb = size;
+    // SAFETY: Die größere Struktur ist laut Doku erlaubt, `cb` nennt ihre Länge.
+    unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut m).cast(), size) };
+    m.PrivateWorkingSetSize
+}
+/// Bisher verbrauchte Rechenzeit in Sekunden.
+pub fn cpu_seconds() -> f64 {
+    let [mut a, mut b, mut kernel, mut user] = [FILETIME::default(); 4];
+    // SAFETY: vier gültige Ausgabepuffer
+    unsafe { GetProcessTimes(GetCurrentProcess(), &raw mut a, &raw mut b, &raw mut kernel, &raw mut user) };
+    let s = |f: FILETIME| ((u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime)) as f64 / 1e7;
+    s(kernel) + s(user)
 }

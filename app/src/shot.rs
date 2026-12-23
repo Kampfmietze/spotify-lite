@@ -13,6 +13,7 @@ pub struct Args {
     pub size: Option<[f32; 2]>,
     pub zoom: Option<f32>,
     pub mouse: Option<(f32, f32, String)>,
+    pub scenario: Option<f32>,
 }
 impl Args {
     pub fn parse() -> Self {
@@ -26,6 +27,7 @@ impl Args {
             demo: v.iter().any(|a| a == "--demo"),
             shot: after("--shot", 1).zip(after("--shot", 2)),
             colors: after("--farben", 1),
+            scenario: after("--szenario", 1).and_then(|s| s.parse().ok()),
             size: after("--groesse", 1).and_then(|s| pair(s, 'x')).and_then(|(w, h)| Some([w, h.parse().ok()?])),
             zoom: after("--zoom", 1).and_then(|s| s.parse().ok()),
             mouse: after("--maus", 1).and_then(|s| pair(s, ',')).and_then(|(x, r)| {
@@ -45,7 +47,8 @@ impl Args {
     /// Stellt die gewünschte Ansicht her. Ohne `--shot` bleibt die Demo bedienbar.
     pub fn prepare(&self, l: &mut Logic, _view: &mut View) -> Option<Shot> {
         if !self.demo {
-            return None;
+            // Ohne Demo: das echte Programm so aufnehmen, wie es gerade ist.
+            return self.shot.as_ref().map(|(_, file)| self.camera(file.clone(), now_ms()));
         }
         let pl = Context::Uri(Uri::new(Kind::Playlist, demo::id(4, 0)));
         l.act(Action::Go(Route::Tracks(pl)));
@@ -126,14 +129,10 @@ impl Args {
         if l.store.playback.playing() {
             l.store.playback.anchor = Anchor { position_ms: now, timestamp_ms: t0, speed: 1.0 };
         }
-        Some(Shot {
-            file,
-            now_ms: t0,
-            n: 0,
-            zoom: self.zoom.unwrap_or(1.0),
-            mouse: self.mouse.clone(),
-            done: Arc::default(),
-        })
+        Some(self.camera(file, t0))
+    }
+    fn camera(&self, file: String, now_ms: u64) -> Shot {
+        Shot { file, now_ms, n: 0, zoom: self.zoom.unwrap_or(1.0), mouse: self.mouse.clone(), done: Arc::default() }
     }
 }
 

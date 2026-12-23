@@ -1,6 +1,9 @@
 //! Demo-Modus: erfundene Bibliothek, erzeugte Cover, künstlicher Pegel. Kein Konto, kein Netz.
 use saite_core::*;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 const ARTISTS: [&str; 8] = [
     "Nora Feldt",
@@ -78,6 +81,11 @@ fn artist_ref(n: usize) -> ArtistRef {
     let n = n % ARTISTS.len();
     ArtistRef { id: id(3, n), name: ARTISTS[n].into() }
 }
+static VARIED: AtomicBool = AtomicBool::new(false);
+/// Für Messläufe: jeder Titel mit eigenem Cover, damit der Cover-Speicher wirklich voll wird.
+pub fn one_cover_per_track() {
+    VARIED.store(true, Ordering::Relaxed);
+}
 pub fn track(n: usize) -> Arc<Track> {
     let a = n % ALBUMS.len();
     let mut artists = vec![artist_ref(a)];
@@ -88,7 +96,11 @@ pub fn track(n: usize) -> Arc<Track> {
         id: id(1, n),
         name: TITLES[n % TITLES.len()].into(),
         artists: artists.into(),
-        album: Arc::new(AlbumRef { id: id(2, a), name: ALBUMS[a].into(), covers: covers(a) }),
+        album: Arc::new(AlbumRef {
+            id: id(2, a),
+            name: ALBUMS[a].into(),
+            covers: covers(if VARIED.load(Ordering::Relaxed) { 100 + n } else { a }),
+        }),
         duration_ms: 142_000 + (n as u32 * 37_211) % 190_000,
         explicit: false,
         playable: n % 23 != 19,
