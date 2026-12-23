@@ -5,6 +5,7 @@ mod demo;
 mod fonts;
 mod install;
 mod logic;
+mod ruhe;
 mod shot;
 mod szenario;
 mod textures;
@@ -43,6 +44,12 @@ struct App {
     still_since: Instant,
     slow_check: Instant,
     covered: bool,
+    calm: ruhe::Calm,
+    songs: lite_ui::calm::Songs,
+    /// `--ruhe`: für Aufnahmen und Messläufe
+    calm_arg: Option<shot::CalmArg>,
+    /// Mit `--szenario` ohne Demo: Bilder, Sekunden und hellster Sprung des Lichts in der Ruheansicht
+    calm_log: Option<(u32, f32, f32)>,
     shot: Option<shot::Shot>,
     scenario: Option<szenario::Scenario>,
     cleanup: umzug::Cleanup,
@@ -109,6 +116,10 @@ impl App {
             still_since: now,
             slow_check: now,
             covered: false,
+            calm: ruhe::Calm::default(),
+            songs: lite_ui::calm::Songs::default(),
+            calm_arg: args.calm,
+            calm_log: args.scenario.filter(|_| !args.demo).map(|_| (0, 0.0, 0.0)),
             shot,
             scenario: args.scenario.filter(|_| args.demo).map(szenario::Scenario::new),
             cleanup: umzug::Cleanup::new(),
@@ -163,11 +174,36 @@ impl App {
             Change::Instant
         } else if std::mem::take(&mut self.logic.colors_by_hand) || !s.animate {
             Change::Direct
+        } else if self.calm.visible() {
+            Change::Soft
         } else {
             Change::FromCover
         };
         self.glass.set_target(target, how);
         s.palette = self.glass.current();
+    }
+    /// Schaltet zwischen normaler Ansicht und Ruheansicht und rechnet deren Licht weiter.
+    fn step_calm(&mut self, focused: bool, dt: f32) {
+        let s = &self.logic.store;
+        let mut set = s.settings.calm;
+        match self.calm_arg {
+            Some(shot::CalmArg::Off) => set.on = false,
+            Some(shot::CalmArg::At(t)) => return self.calm.freeze(t),
+            None => {}
+        }
+        // Aufnahmen und der Demo-Messlauf zeigen die normale Ansicht.
+        set.on &= self.shot.is_none() && self.scenario.is_none();
+        self.calm.step(
+            &set,
+            &ruhe::Now {
+                at: self.last,
+                dt,
+                focused,
+                song: s.playback.track.is_some() && s.setup.is_none(),
+                playing: s.playback.playing(),
+                animate: s.animate,
+            },
+        );
     }
     /// 60 Bilder bei Musik, 30 ohne Fokus, sonst nur, wenn etwas zu tun ist.
     fn schedule(&mut self, ctx: &egui::Context, focused: bool) {
@@ -177,21 +213,27 @@ impl App {
         if playing || self.view.scrub.is_some() {
             self.still_since = now;
         }
-        if now.duration_since(self.slow_check) > Duration::from_millis(500) {
+        // Verdeckt kommt ein Bild nur, wenn sich etwas getan hat: dann gleich nachsehen.
+        if self.covered || now.duration_since(self.slow_check) > Duration::from_millis(500) {
             self.slow_check = now;
             self.covered = self.hwnd != 0 && self.shot.is_none() && self.scenario.is_none() && win::covered(self.hwnd);
+            if self.covered {
+                let ctx = ctx.clone();
+                win::when_uncovered(self.hwnd, move || ctx.request_repaint());
+            }
             self.logic.store.animate = self.shot.is_some() || win::animations_on();
         }
         // Nach dem Stopp schwingt die Linie noch 400 ms aus.
         let settling = now.duration_since(self.still_since) < Duration::from_millis(600);
         let secs: Option<f32> = if self.covered {
-            // Selten nachsehen, ob das Fenster wieder frei liegt.
-            if playing { Some(0.5) } else { None }
-        } else if playing || settling || self.glass.animating() {
-            let fps = if focused || self.glass.animating() { 60.0 } else { 30.0 };
-            Some(1.0 / fps)
-        } else {
+            // Nichts zeichnen. `when_uncovered` weckt das Fenster, sobald es wieder frei liegt.
             None
+        } else if playing || settling || self.glass.animating() || self.calm_moving() {
+            // Ohne Animationseffekte steht in der Ruheansicht alles still.
+            let still = self.calm.eased() >= 1.0 && !self.logic.store.animate && !self.glass.animating();
+            (!still).then_some(if focused { 1.0 / 60.0 } else { UNFOCUSED_S })
+        } else {
+            self.calm.due(&self.logic.store.settings.calm, now)
         };
         let secs = match (secs, self.logic.tick()) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -202,6 +244,15 @@ impl App {
             let spent = self.last.elapsed().as_secs_f32();
             ctx.request_repaint_after_secs((t - spent).max(0.001));
         }
+    }
+}
+
+/// Ohne Fokus höchstens 30 Bilder je Sekunde
+const UNFOCUSED_S: f32 = 1.0 / 30.0;
+
+impl App {
+    fn calm_moving(&self) -> bool {
+        self.calm.changing() || self.calm.visible() && (self.calm.glow.settling() || self.songs.changing())
     }
 }
 
@@ -216,6 +267,7 @@ impl eframe::App for App {
         if let Some(s) = &self.scenario {
             s.inject(raw);
         }
+        self.calm.filter(raw);
     }
     /// Läuft vor jedem Bild und auch, wenn das Fenster minimiert ist: Medientasten und Soloist brauchen kein Bild.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
@@ -238,12 +290,18 @@ impl eframe::App for App {
         // Langsamer Takt ohne Zeichnen: Kommt das Fenster zurück, während eframe es noch für minimiert hält,
         // fordert sonst niemand mehr ein Bild an, und es bliebe stehen.
         let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        if minimized || self.logic.store.playback.playing() {
+        if minimized || self.logic.store.playback.playing() && !self.covered {
             ctx.request_repaint_after_secs(0.5);
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let focused = ctx.input(|i| i.focused);
+        if !focused && self.shot.is_none() {
+            // Auch Mausbewegungen und Ereignisse fordern Bilder an; ohne Fokus bleibt es trotzdem bei 30.
+            let rest = Duration::from_secs_f32(UNFOCUSED_S).saturating_sub(self.last.elapsed());
+            std::thread::sleep(rest.saturating_sub(Duration::from_millis(1)));
+        }
         let dt = self.last.elapsed().as_secs_f32();
         self.last = Instant::now();
         self.textures.poll();
@@ -251,8 +309,7 @@ impl eframe::App for App {
             self.wide_fonts = true;
             fonts::install(&ctx, true);
         }
-        let (focused, maximized) = ctx.input(|i| (i.focused, i.viewport().maximized.unwrap_or(false)));
-        self.logic.store.maximized = maximized;
+        self.logic.store.maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         let dt = if let Some(s) = &self.shot {
             self.logic.store.now_ms = s.now_ms;
             1.0 / 60.0
@@ -261,11 +318,35 @@ impl eframe::App for App {
             dt
         };
         self.step_wave(dt);
+        self.step_calm(focused, dt);
+        self.calm.keep_focus(&ctx);
         self.update_colors();
 
         let window = ctx.content_rect();
         let store = &self.logic.store;
         let l = lite_ui::layout(&ctx, window, store);
+        let calm = self.calm.eased();
+        let cover = lite_ui::calm::rect(window, l.cover, calm, self.calm.lift());
+        let light = {
+            // Die Lautstärke steckt schon im Ausschlag der Soundbar und soll das Licht nicht dämpfen.
+            let beat = store.hist[0].max(0.0) / (0.4 + 0.6 * f32::from(store.playback.volume) / 100.0);
+            let kind = if store.animate { store.settings.calm.light } else { CalmLight::Off };
+            let colors = self.calm.glow.colors(store.cover_palette.as_ref().unwrap_or(&store.palette), dt);
+            let before = self.calm.glow.level;
+            self.calm.glow.step(kind, store.playback.playing(), store.loudness, beat, dt);
+            if self.calm_arg.is_some() && self.shot.is_some() {
+                self.calm.glow.settle();
+            }
+            if let Some((n, secs, jump)) = &mut self.calm_log
+                && calm >= 1.0
+                && store.playback.playing()
+            {
+                *n += 1;
+                *secs += dt;
+                *jump = jump.max((self.calm.glow.level - before).abs());
+            }
+            colors
+        };
         let glass_mid = if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS };
         let mouse = ctx.pointer_hover_pos().filter(|_| focused || self.shot.is_some());
         let scene = Scene {
@@ -278,14 +359,35 @@ impl eframe::App for App {
             loudness: store.loudness,
             bar_hover: self.view.bar_hover,
             mouse: mouse.filter(|m| window.contains(*m)),
+            calm: self.calm.visible().then(|| lite_glass::Calm {
+                t: calm,
+                cover,
+                glow: light.map(|c| c.to_linear().map(|v| v.clamp(0.0, 1.0))),
+                shine: self.calm.glow.level,
+            }),
             see_through: if self.acrylic && store.settings.see_through { style::SEE_THROUGH } else { 0.0 },
             moving: store.playback.playing() && store.animate && self.shot.is_none(),
         };
         self.glass.paint(ui.painter(), &scene, dt);
 
         let accent = lite_ui::widgets::rgb(store.palette.accent);
-        let mut cx = Cx { store, view: &mut self.view, covers: &mut self.textures, out: &mut self.out, accent };
-        lite_ui::show(ui, &l, &mut cx);
+        self.view.opacity = 1.0 - (calm / 0.6).min(1.0);
+        self.view.cover_away = self.calm.visible();
+        if calm < 1.0 {
+            let mut cx = Cx { store, view: &mut self.view, covers: &mut self.textures, out: &mut self.out, accent };
+            lite_ui::show(ui, &l, &mut cx);
+            ui.set_opacity(1.0);
+        }
+        let track = store.playback.track.as_ref();
+        if self.calm.visible() {
+            let f = lite_ui::calm::Frame { window, player: l.cover, rect: cover, e: calm, track, dt };
+            lite_ui::calm::show(ui, &f, &mut self.songs, &mut self.textures);
+        } else {
+            self.songs.follow(track);
+            if let Some(t) = track.filter(|_| self.calm.due(&store.settings.calm, self.last).is_some()) {
+                lite_ui::calm::preload(ui, window, t, &mut self.textures);
+            }
+        }
         for f in lite_ui::widgets::take_fades(&ctx) {
             f.set(self.glass.fade(f.rect, f.bottom));
         }
@@ -313,6 +415,12 @@ impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if let Some(s) = &self.scenario {
             s.close();
+        }
+        if let Some((n, secs, jump)) = self.calm_log.filter(|l| l.0 > 0) {
+            println!(
+                "Ruheansicht: {:.1} Bilder/s über {secs:.0} s; größter Lichtsprung je Bild {jump:.2}",
+                n as f32 / secs
+            );
         }
         self.logic.flush();
         if let Some(b) = &mut self.logic.backend {

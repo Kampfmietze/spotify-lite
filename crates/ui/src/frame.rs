@@ -163,6 +163,7 @@ pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             .pivot(Align2::CENTER_BOTTOM)
             .fixed_pos(pos2(l.window.center().x, y))
             .show(ui.ctx(), |ui| {
+                ui.multiply_opacity(cx.view.opacity);
                 widgets::apply_style(ui.ctx(), &cx.store.palette);
                 let frame = egui::Frame::popup(ui.style()).shadow(egui::Shadow::NONE);
                 frame.inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
@@ -208,6 +209,7 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         .fixed_pos(l.window.center() - size / 2.0)
         .show(ui.ctx(), |ui| {
             let r = Rect::from_min_size(l.window.center() - size / 2.0, size);
+            ui.multiply_opacity(cx.view.opacity);
             ui.allocate_rect(r, Sense::click());
             ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&cx.store.palette));
             widgets::text(ui.painter(), r.min + vec2(16.0, 14.0), title, style::PANE_TITLE, 1.0, size.x - 32.0);

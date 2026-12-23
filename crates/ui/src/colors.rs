@@ -6,7 +6,7 @@ use crate::{
 use egui::{
     Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use lite_core::{Action, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
+use lite_core::{Action, CalmLight, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
 
 const PAD: f32 = 16.0;
 
@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let combos = PRESETS.len() + store.settings.colors.saved.len();
     // Kopf mit Titel und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
     let head = 48.0 + 28.0 + style::S8;
-    let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 308.0 } else { 180.0 };
+    let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 308.0 } else { 180.0 } + CALM_H;
     let h = head + body;
     let w = style::COLOR_PANEL_W;
     let top = l.window.top() + style::TITLEBAR_H;
@@ -25,6 +25,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let area = egui::Area::new(Id::unique("colors")).order(Order::Middle).fixed_pos(r.min).constrain(false).show(
         ui.ctx(),
         |ui| {
+            ui.multiply_opacity(cx.view.opacity);
             ui.allocate_rect(r, Sense::click());
             ui.painter().add(ui.visuals().popup_shadow.as_shape(r, style::POPUP_RADIUS));
             ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&store.palette));
@@ -60,11 +61,12 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                     cover_mode(ui, r, y, &mut s, cx)
                 }
                 // Durchsicht gilt in beiden Modi
-                let at = pos2(r.left() + PAD, a.top + body - 44.0);
+                let at = pos2(r.left() + PAD, a.top + body - CALM_H - 44.0);
                 let on = store.settings.see_through;
                 if toggle(ui, Id::unique("see-through"), at, w - 2.0 * PAD, text::SEE_THROUGH, on, cx) {
                     cx.act(Action::SetSeeThrough(!on));
                 }
+                calm(ui, r, a.top + body - CALM_H, cx);
             });
             if s != store.settings.colors {
                 cx.act(Action::SetColors(s));
@@ -78,6 +80,64 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             cx.act(Action::ToggleColorPanel);
         }
     }
+}
+
+/// Höhe des Abschnitts „Ruheansicht“
+const CALM_H: f32 = 148.0;
+
+/// Ruheansicht: an oder aus, Wartezeit, Stärke des Lichts
+fn calm(ui: &Ui, r: Rect, y: f32, cx: &mut Cx<'_>) {
+    let old = cx.store.settings.calm;
+    let mut c = old;
+    let x = r.left() + PAD;
+    ui.painter().hline(x..=r.right() - PAD, y, Stroke::new(1.0, white(0.08)));
+    let mut y = y + style::S12;
+    if toggle(ui, Id::unique("calm-on"), pos2(x, y), r.width() - 2.0 * PAD, text::CALM, c.on, cx) {
+        c.on = !c.on;
+    }
+    y += 40.0;
+    let waits = [(text::CALM_3, 3), (text::CALM_10, 10), (text::CALM_30, 30)];
+    if let Some(s) = choice(ui, "calm-wait", pos2(x, y), text::CALM_WAIT, &waits, c.wait_s, c.on, cx) {
+        c.wait_s = s;
+    }
+    y += 40.0;
+    let lights = [
+        (text::LEVEL_OFF, CalmLight::Off),
+        (text::LEVEL_SOFT, CalmLight::Soft),
+        (text::LEVEL_NORMAL, CalmLight::Normal),
+        (text::LEVEL_STRONG, CalmLight::Strong),
+    ];
+    if let Some(l) = choice(ui, "calm-light", pos2(x, y), text::CALM_LIGHT, &lights, c.light, c.on, cx) {
+        c.light = l;
+    }
+    if c != old {
+        cx.act(Action::SetCalm(c));
+    }
+}
+/// Beschriftung links, daneben eine Auswahl aus wenigen Werten.
+#[allow(clippy::too_many_arguments)]
+fn choice<T: Copy + PartialEq>(
+    ui: &Ui,
+    id: &str,
+    at: egui::Pos2,
+    label: &str,
+    all: &[(&str, T)],
+    now: T,
+    enabled: bool,
+    cx: &Cx<'_>,
+) -> Option<T> {
+    let alpha = if enabled { style::TEXT_DIM } else { style::TEXT_DISABLED };
+    widgets::text(ui.painter(), pos2(at.x, at.y + 5.0), label, style::SMALL, alpha, 96.0);
+    let mut x = at.x + 92.0;
+    let mut new = None;
+    for (name, v) in all {
+        let r = widgets::chip(ui, Id::unique((id, *name)), pos2(x, at.y), name, *v == now && enabled, cx);
+        if r.clicked() && enabled {
+            new = Some(*v);
+        }
+        x = r.rect.right() + 2.0;
+    }
+    new
 }
 
 /// Zeile mit Schalter: Zustand ist an Stellung und Füllung erkennbar, nicht nur an der Farbe.

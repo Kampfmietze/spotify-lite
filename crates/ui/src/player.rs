@@ -20,7 +20,9 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let left_end = mid - half - 56.0;
     let right_start = mid + half + 56.0;
     if let Some(t) = &pb.track {
-        widgets::cover(ui, l.cover, &t.album.covers, cx);
+        if !cx.view.cover_away {
+            widgets::cover(ui, l.cover, &t.album.covers, cx);
+        }
         let x = l.cover.right() + style::S12;
         let w = (left_end - x - 40.0).clamp(40.0, 260.0);
         let g = widgets::galley(ui.painter(), &t.name, style::BODY_STRONG, ink(1.0), w);

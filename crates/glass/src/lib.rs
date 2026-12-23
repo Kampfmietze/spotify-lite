@@ -16,7 +16,21 @@ pub enum Change {
     FromCover,
     /// Von Hand geändert: das ganze Fenster blendet um.
     Direct,
+    /// Neuer Titel in der Ruheansicht: überblendet überall gleich, so lange wie `FromCover`.
+    Soft,
     Instant,
+}
+
+/// Ruheansicht: Licht und Schatten um das große Cover
+#[derive(Clone, Copy)]
+pub struct Calm {
+    /// 0..1, wie weit die Ansicht da ist
+    pub t: f32,
+    pub cover: Rect,
+    /// Licht links und rechts, linear
+    pub glow: [[f32; 3]; 2],
+    /// Helligkeit des Lichts, um 0..1
+    pub shine: f32,
 }
 
 pub struct Scene {
@@ -36,6 +50,7 @@ pub struct Scene {
     pub mouse: Option<Pos2>,
     /// 0 = deckend, sonst `style::SEE_THROUGH`
     pub see_through: f32,
+    pub calm: Option<Calm>,
     /// Läuft die Lichtfeld-Uhr? Aus bei Pause und ohne Animationseffekte.
     pub moving: bool,
 }
@@ -65,6 +80,10 @@ struct Uniforms {
     hist: [f32; style::HIST],
     thru: f32,
     thick: f32,
+    calm: f32,
+    cover: [f32; 4],
+    glow: [f32; 6],
+    shine: f32,
 }
 
 pub struct Glass {
@@ -122,7 +141,7 @@ impl Glass {
     /// Schreibt die Zeit fort und legt den Durchgang in den Painter.
     pub fn paint(&mut self, painter: &egui::Painter, s: &Scene, dt: f32) {
         let dt = dt.clamp(0.0, 0.1);
-        let span = if self.change == Change::FromCover { style::T_SONG_COLORS } else { style::T_MANUAL_COLORS };
+        let span = if self.change == Change::Direct { style::T_MANUAL_COLORS } else { style::T_SONG_COLORS };
         self.progress = (self.progress + dt / span).min(1.0);
         if s.moving {
             self.time += dt;
@@ -184,6 +203,10 @@ impl Glass {
             hist: s.hist,
             thru: s.see_through,
             thick: s.bar_hover,
+            calm: s.calm.map_or(0.0, |c| c.t),
+            cover: s.calm.map_or([0.0; 4], |c| xywh(c.cover)),
+            glow: s.calm.map_or([0.0; 6], |c| std::array::from_fn(|i| c.glow[i / 3][i % 3])),
+            shine: s.calm.map_or(0.0, |c| c.shine),
         };
         self.last = Some(Arc::new(u));
         painter.add(self.pass(s.rect, [0.0, 0.0]));
@@ -261,6 +284,10 @@ impl Gpu {
             f1("u_pos", u.pos);
             f1("u_thru", u.thru);
             f1("u_thick", u.thick);
+            f1("u_calm", u.calm);
+            f1("u_shine", u.shine);
+            gl.uniform_4_f32_slice(loc("u_cover").as_ref(), &u.cover);
+            gl.uniform_3_f32_slice(loc("u_glow[0]").as_ref(), &u.glow);
             gl.uniform_3_f32_slice(loc("u_old[0]").as_ref(), &u.old);
             gl.uniform_3_f32_slice(loc("u_new[0]").as_ref(), &u.new);
             gl.uniform_3_f32_slice(loc("u_accent").as_ref(), &u.accent);

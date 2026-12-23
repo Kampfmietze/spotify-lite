@@ -1,5 +1,11 @@
 //! Zustand der Oberfläche. `app` besitzt und ändert ihn, Ansichten lesen ihn und melden `Action`s.
-use crate::{color::*, ids::*, model::*, settings::Settings, style::HIST};
+use crate::{
+    color::*,
+    ids::*,
+    model::*,
+    settings::{CalmSettings, Settings},
+    style::HIST,
+};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -169,6 +175,7 @@ pub enum Action {
     /// Neue Farbeinstellung; wirkt sofort und wird gespeichert.
     SetColors(ColorSettings),
     SetSeeThrough(bool),
+    SetCalm(CalmSettings),
     SelectDevice(Box<str>),
     RefreshDevices,
     CopyLink(Uri),

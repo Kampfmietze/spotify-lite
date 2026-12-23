@@ -3,11 +3,35 @@ use crate::color::ColorSettings;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
+/// Stärke des Lichts in der Ruheansicht
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum CalmLight {
+    Off,
+    Soft,
+    #[default]
+    Normal,
+    Strong,
+}
+/// Ruheansicht: großes Cover, wenn ein anderes Programm vorn ist.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CalmSettings {
+    pub on: bool,
+    pub wait_s: u8,
+    pub light: CalmLight,
+}
+impl Default for CalmSettings {
+    fn default() -> Self {
+        Self { on: true, wait_s: 3, light: CalmLight::Normal }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub colors: ColorSettings,
     pub see_through: bool,
+    pub calm: CalmSettings,
     /// Client ID der eigenen Spotify-App. Öffentlich, kein Geheimnis.
     pub client_id: Option<String>,
     pub setup_done: bool,
@@ -15,7 +39,14 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { colors: ColorSettings::default(), see_through: true, client_id: None, setup_done: false, volume: 60 }
+        Self {
+            colors: ColorSettings::default(),
+            see_through: true,
+            calm: CalmSettings::default(),
+            client_id: None,
+            setup_done: false,
+            volume: 60,
+        }
     }
 }
 /// `%APPDATA%\Spotify Lite`

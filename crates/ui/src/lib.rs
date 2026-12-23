@@ -2,6 +2,7 @@
 //! 1. [`layout`] – wo liegen die Scheiben (für den Glas-Shader),
 //! 2. den Shader aus `lite-glass`,
 //! 3. [`show`] – alle Bauteile; Ergebnisse stehen danach in `out`.
+pub mod calm;
 mod colors;
 mod frame;
 mod home;
@@ -50,6 +51,10 @@ pub struct View {
     fresh_page: bool,
     page_since: Option<(lite_core::Route, f64)>,
     pub bar_hover: f32,
+    /// Deckkraft der ganzen Oberfläche beim Wechsel in die Ruheansicht, sonst 1
+    pub opacity: f32,
+    /// Das Cover ist unterwegs und steht nicht im Player.
+    pub cover_away: bool,
     menu_picks_playlist: bool,
     selection: Selection,
     lib_filter: String,
@@ -166,6 +171,7 @@ pub fn bar_position(store: &Store, view: &View) -> f32 {
 }
 
 pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
+    ui.multiply_opacity(cx.view.opacity);
     widgets::apply_style(ui.ctx(), &cx.store.palette);
     let now = cx.store.palette;
     ui.data_mut(|d| d.insert_temp(Id::unique("palette-now"), now));

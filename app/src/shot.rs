@@ -1,10 +1,17 @@
-//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]]`
+//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|0..1]`
 use crate::{demo, logic::Logic};
 use egui::{Event as Ev, PointerButton, ViewportCommand, pos2};
 use lite_core::*;
 use lite_ui::View;
 use std::sync::{Arc, Mutex};
 
+#[derive(Clone, Copy, Default)]
+pub enum CalmArg {
+    #[default]
+    Off,
+    /// Fester Stand 0..1
+    At(f32),
+}
 #[derive(Default)]
 pub struct Args {
     pub demo: bool,
@@ -14,6 +21,7 @@ pub struct Args {
     pub zoom: Option<f32>,
     pub mouse: Option<(f32, f32, String)>,
     pub scenario: Option<f32>,
+    pub calm: Option<CalmArg>,
 }
 impl Args {
     pub fn parse() -> Self {
@@ -28,6 +36,7 @@ impl Args {
             shot: after("--shot", 1).zip(after("--shot", 2)),
             colors: after("--farben", 1),
             scenario: after("--szenario", 1).and_then(|s| s.parse().ok()),
+            calm: after("--ruhe", 1).map(|s| s.parse().map_or(CalmArg::Off, CalmArg::At)),
             size: after("--groesse", 1).and_then(|s| pair(s, 'x')).and_then(|(w, h)| Some([w, h.parse().ok()?])),
             zoom: after("--zoom", 1).and_then(|s| s.parse().ok()),
             mouse: after("--maus", 1).and_then(|s| pair(s, ',')).and_then(|(x, r)| {

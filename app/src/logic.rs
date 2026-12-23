@@ -623,6 +623,10 @@ impl Logic {
                 self.store.settings.see_through = on;
                 self.save_soon();
             }
+            Action::SetCalm(c) => {
+                self.store.settings.calm = c;
+                self.save_soon();
+            }
             Action::RefreshDevices => {
                 self.store.devices = Load::Loading;
                 self.api(ApiCmd::Devices);

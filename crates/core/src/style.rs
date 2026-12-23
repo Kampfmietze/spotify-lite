@@ -81,6 +81,17 @@ pub const PANE_SLIDE: f32 = 24.0;
 pub const T_LYRIC_FADE: f32 = 0.22;
 pub const T_LYRIC_MOVE: f32 = 0.35;
 pub const T_STRING_REST: f32 = 0.4;
+/// Ruheansicht: hinein, hinaus
+pub const T_CALM_IN: f32 = 0.5;
+pub const T_CALM_OUT: f32 = 0.25;
+/// Licht neben dem Cover, als Zeitkonstanten: 10 bis 90 % dauern das 2,2-Fache, also 110 und 480 ms.
+pub const T_GLOW_UP: f32 = 0.05;
+pub const T_GLOW_DOWN: f32 = 0.22;
+/// Cover der Ruheansicht im Verhältnis zur kleineren Fensterseite
+pub const CALM_COVER: f32 = 0.60;
+/// Schweben: Weg in Punkten, Dauer einer Runde
+pub const CALM_FLOAT: f32 = 6.0;
+pub const CALM_FLOAT_S: f32 = 6.0;
 
 /// Soundbar
 pub const BAR_HIT_H: f32 = 20.0;

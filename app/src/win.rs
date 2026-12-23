@@ -1,6 +1,11 @@
 //! Kleine Windows-Aufrufe: eine Instanz, Animationseffekte, Sichtbarkeit.
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
+    Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
     System::{
         LibraryLoader::GetModuleHandleW,
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
@@ -80,7 +85,7 @@ pub fn animations_on() -> bool {
     unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
     on != 0
 }
-/// Liegt an fünf Stellen des Fensters etwas anderes obenauf, gilt es als verdeckt.
+/// Liegt überall im Fenster etwas anderes obenauf, gilt es als verdeckt. Geprüft wird ein Raster aus 48 Stellen.
 pub fn covered(hwnd: isize) -> bool {
     let h = hwnd as HWND;
     let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -92,11 +97,36 @@ pub fn covered(hwnd: isize) -> bool {
         if GetWindowRect(h, &raw mut r) == 0 {
             return false;
         }
+        // Auf einem anderen virtuellen Desktop ist es da, aber nicht zu sehen.
+        let mut cloaked = 0u32;
+        DwmGetWindowAttribute(h, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4);
+        if cloaked != 0 {
+            return true;
+        }
         let (w, t) = (r.right - r.left, r.bottom - r.top);
-        [(50, 50), (4, 6), (96, 6), (4, 94), (96, 94)].iter().all(|(x, y)| {
-            let top = WindowFromPoint(POINT { x: r.left + w * x / 100, y: r.top + t * y / 100 });
+        (0..48).all(|i| {
+            let (x, y) = (i % 8, i / 8);
+            let at = POINT { x: r.left + w * (2 * x + 1) / 16, y: r.top + t * (2 * y + 1) / 12 };
+            let top = WindowFromPoint(at);
             top.is_null() || GetAncestor(top, GA_ROOT) != h
         })
+    }
+}
+/// Ruft `then`, sobald das Fenster nicht mehr verdeckt ist. Läuft schon eine Wache, bleibt es bei der einen.
+pub fn when_uncovered(hwnd: isize, then: impl Fn() + Send + 'static) {
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+    if WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let watch = std::thread::Builder::new().name("wache".into()).stack_size(128 * 1024).spawn(move || {
+        while covered(hwnd) {
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+        then();
+    });
+    if watch.is_err() {
+        WATCHING.store(false, Ordering::SeqCst);
     }
 }
 /// Privater Arbeitssatz in Byte, dieselbe Zahl wie `WorkingSetPrivate`.

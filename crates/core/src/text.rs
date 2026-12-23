@@ -36,6 +36,9 @@ texts! {
     COLORS_COVER = "Vom Cover"; COLORS_OWN = "Eigene"; INTENSITY = "Intensität"; HUE = "Farbton"; SATURATION = "Sättigung";
     LIGHT_1 = "Licht 1"; LIGHT_2 = "Licht 2"; LIGHT_3 = "Licht 3"; ACCENT = "Akzent"; ACCENT_FROM_COVER = "Akzent vom Cover";
     TAKE_FROM_COVER = "Vom Cover übernehmen"; COMBO_NAME = "Name der Kombination"; SEE_THROUGH = "Durchsicht zum Desktop";
+    CALM = "Ruheansicht"; CALM_HINT = "Großes Cover, wenn ein anderes Programm vorn ist"; CALM_WAIT = "Beginnt nach"; CALM_LIGHT = "Licht im Takt";
+    CALM_3 = "3 s"; CALM_10 = "10 s"; CALM_30 = "30 s";
+    LEVEL_OFF = "Aus"; LEVEL_SOFT = "Leicht"; LEVEL_NORMAL = "Normal"; LEVEL_STRONG = "Stark";
     SIGN_IN = "Anmelden"; SIGN_OUT = "Abmelden"; CONTINUE = "Weiter"; DONE = "Fertig"; COPY = "Kopieren";
     SETUP_TITLE = "Spotify Lite einrichten"; SETUP_1 = "Konto verbinden"; SETUP_2 = "Soloist laden"; SETUP_3 = "Gerät koppeln";
     SETUP_1_TEXT = "Leg im Spotify-Dashboard eine App mit „Web API“ an. Trag die Adresse unten als Redirect-URI ein und füg hier die Client ID ein.";
