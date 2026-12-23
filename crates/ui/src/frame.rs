@@ -130,7 +130,8 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
 pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let bottom = if l.player.is_positive() { l.player.top() - style::S24 } else { l.window.bottom() - style::S32 };
     let mut y = bottom;
-    let mut all: Vec<(Option<usize>, String, Option<(String, Action)>)> = Vec::new();
+    type Line = (Option<usize>, String, Option<(String, Action)>);
+    let mut all: Vec<Line> = Vec::new();
     if let Some(f) = &cx.store.fault {
         all.push((None, text::fault(f), Some((text::RETRY.into(), Action::Retry))));
     }

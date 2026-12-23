@@ -27,6 +27,11 @@ pub mod icon {
     };
 }
 
+/// Symbolschrift: Umriss oder gefüllt.
+pub fn icon_font(fill: bool) -> &'static [u8] {
+    if fill { egui_phosphor::Variant::Fill.font_bytes() } else { egui_phosphor::Variant::Regular.font_bytes() }
+}
+
 /// Liefert Texturen. Ist ein Bild noch nicht da, fordert die Quelle es an und gibt `None`.
 pub trait CoverSource {
     fn get(&mut self, url: &str, px: u16) -> Option<(TextureId, Vec2)>;

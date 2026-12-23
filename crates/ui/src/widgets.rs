@@ -65,7 +65,7 @@ pub fn apply_style(ctx: &egui::Context, p: &Palette) {
         s.spacing.scroll = egui::style::ScrollStyle::floating();
         s.spacing.menu_margin = egui::Margin::same(4);
         s.interaction.tooltip_delay = 0.45;
-        for (_, f) in s.text_styles.iter_mut() {
+        for f in s.text_styles.values_mut() {
             *f = FontId::proportional(style::SMALL.size);
         }
     });
@@ -259,6 +259,7 @@ pub fn chip(ui: &Ui, id: Id, at: Pos2, label: &str, on: bool, cx: &Cx<'_>) -> Re
     r
 }
 /// Textlink, bei Hover unterstrichen.
+#[allow(clippy::too_many_arguments)]
 pub fn link(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32, cx: &Cx<'_>) -> Response {
     let g = galley(ui.painter(), s, t, ink(alpha), width);
     let rect = Rect::from_min_size(at, g.size());
@@ -338,6 +339,7 @@ pub fn wheel_steps(ui: &Ui) -> i32 {
 }
 
 /// Eingabefeld auf dunkler Fläche.
+#[allow(clippy::too_many_arguments)]
 pub fn field(ui: &mut Ui, id: Id, rect: Rect, value: &mut String, hint: &str, icon: Option<&str>, secret: bool, cx: &Cx<'_>) -> Response {
     ui.painter().rect_filled(rect, 6.0, Color32::BLACK.gamma_multiply(style::FILL_INPUT));
     let mut inner = rect.shrink2(vec2(style::S12, 0.0));
