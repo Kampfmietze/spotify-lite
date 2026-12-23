@@ -20,7 +20,7 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
         if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent)
             .clicked()
         {
-            frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
+            frame::open_dialog(cx, DialogKind::NewPlaylist(Vec::new()), String::new());
         }
         top += 40.0;
     } else {
@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
         if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent)
             .clicked()
         {
-            frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
+            frame::open_dialog(cx, DialogKind::NewPlaylist(Vec::new()), String::new());
         }
         top += 40.0;
         let f = Rect::from_min_size(pos2(pane.left() + 12.0, top), vec2(pane.width() - 24.0, 32.0));
@@ -64,14 +64,18 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
     let lib = match &store.library {
         Load::Ready(l) => l,
         Load::Failed(f) => {
-            if !narrow {
-                widgets::empty(
-                    ui,
-                    list.min + vec2(16.0, 12.0),
-                    pane.width() - 32.0,
-                    Some(icon::WARNING_CIRCLE),
-                    &text::fault(f),
-                );
+            let retry = Id::unique("lib-retry");
+            let again = if narrow {
+                let r = square(pos2(pane.center().x, list.top() + 24.0), 40.0);
+                let s = format!("{} {}", text::fault(f), text::RETRY);
+                widgets::icon_button(ui, retry, r, &Icon::new(icon::WARNING_CIRCLE, &s), cx.accent)
+            } else {
+                let at = list.min + vec2(16.0, 12.0);
+                let h = widgets::empty(ui, at, pane.width() - 32.0, Some(icon::WARNING_CIRCLE), &text::fault(f));
+                widgets::button(ui, retry, at + vec2(0.0, h + style::S16), text::RETRY, false, true, cx)
+            };
+            if again.clicked() {
+                cx.act(Action::Retry);
             }
             return;
         }
@@ -112,7 +116,7 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
         for i in a.rows(a.top, h, items.len()) {
             let r = Rect::from_min_size(pos2(a.left(), a.top + i as f32 * h), vec2(a.width(), h));
             let id = Id::unique("lib-row").with(items[i].map(|x| x.uri));
-            widgets::faded(ui, id, r, a.fade(r), |ui| row(ui, id, r, items[i], narrow, cx));
+            widgets::scoped(ui, id, r, |ui| row(ui, id, r, items[i], narrow, cx));
         }
     });
 }
@@ -157,14 +161,22 @@ fn row(ui: &mut Ui, id: Id, r: Rect, item: Option<&Item>, narrow: bool, cx: &mut
         let x = c.right() + 12.0;
         let w = inner.right() - x - 8.0;
         let y = if sub.is_empty() { r.center().y - 10.0 } else { r.top() + 9.0 };
-        let (t, col) = if current { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(1.0)) };
-        let (nr, cut) = widgets::text_col(ui.painter(), pos2(x, y), name, t, col, w);
+        // Läuft diese Liste gerade, steht ein Lautsprecher daneben.
+        let (t, w) = if current { (style::BODY_STRONG, w - 24.0) } else { (style::BODY, w) };
+        if current {
+            let at = pos2(inner.right() - 18.0, r.center().y);
+            widgets::glyph(ui.painter(), at, icon::SPEAKER_HIGH, 16.0, true, cx.accent);
+        }
+        let (nr, cut) = widgets::text_col(ui.painter(), pos2(x, y), name, t, ink(1.0), w);
         if cut {
             ui.interact(nr, id.with("tip"), Sense::hover()).on_hover_text(name);
         }
         widgets::text(ui.painter(), pos2(x, y + 20.0), sub, style::SMALL, style::TEXT_DIM, w);
     }
     let resp = if narrow { resp.on_hover_text(name) } else { resp };
+    if resp.gained_focus() {
+        ui.scroll_to_rect(r.expand2(vec2(0.0, style::LIBRARY_ROW_H)), None);
+    }
     if resp.double_clicked() {
         cx.act(Action::PlayContext(item.map_or(Context::Liked, |i| Context::Uri(i.uri)), None));
     } else if resp.clicked() {
@@ -189,6 +201,15 @@ pub fn item_menu(resp: &Response, i: &Item, cx: &mut Cx<'_>) {
         }
         if i.uri.kind == Kind::Playlist {
             widgets::menu_gap(ui);
+            if !in_library(cx, i.uri) {
+                if widgets::menu_item(ui, text::SAVE_ITEM, true, cx) {
+                    cx.act(Action::SetSaved(vec![i.uri], true));
+                    ui.close();
+                }
+                widgets::menu_gap(ui);
+                crate::menu_links(ui, i.uri, cx);
+                return;
+            }
             if i.editable && widgets::menu_item(ui, text::RENAME, true, cx) {
                 frame::open_dialog(cx, DialogKind::RenamePlaylist(i.uri.id), i.name.to_string());
                 ui.close();

@@ -152,7 +152,10 @@ impl Shot {
         raw.focused = true;
         let Some((x, y, kind)) = &self.mouse else { return };
         let pos = pos2(*x, *y);
-        raw.events.push(Ev::PointerMoved(pos));
+        // Nur einmal bewegen, sonst erscheinen Tooltips nie.
+        if self.n <= 1 {
+            raw.events.push(Ev::PointerMoved(pos));
+        }
         let button = if kind == "rechts" { PointerButton::Secondary } else { PointerButton::Primary };
         if !kind.is_empty() && (self.n == 40 || self.n == 42) {
             raw.events.push(Ev::PointerButton { pos, button, pressed: self.n == 40, modifiers: egui::Modifiers::NONE });

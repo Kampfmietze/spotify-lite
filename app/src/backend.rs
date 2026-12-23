@@ -5,13 +5,28 @@ use saite_core::{settings::local_dir, *};
 use saite_engine::{Engine, EngineConfig};
 use saite_levels::Meter;
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex, PoisonError, mpsc},
+    time::Duration,
+};
+
+type Slot = Arc<Mutex<Option<Engine>>>;
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Das Schloss wird nur zum Hineinlegen und Herausnehmen gehalten, nie beim Warten auf Soloist.
+fn put(slot: &Slot, e: Option<Engine>) -> Option<Engine> {
+    std::mem::replace(&mut *slot.lock().unwrap_or_else(PoisonError::into_inner), e)
+}
 
 pub struct Backend {
     pub sink: Sink,
     pub client: reqwest::Client,
     api: Api,
-    engine: Option<Engine>,
+    engine: Slot,
+    /// Starten und Beenden von Soloist dauert bis zu zwei Sekunden, deshalb in eigenem Thread und der Reihe nach.
+    jobs: mpsc::Sender<Job>,
+    /// Soll Soloist laufen?
+    wanted: bool,
     pub meter: Option<Meter>,
     media: Option<MediaControls>,
     // Zuletzt, damit alles andere vorher endet.
@@ -40,7 +55,14 @@ impl Backend {
             settings.client_id.clone(),
             sink.clone(),
         );
-        let mut b = Self { sink, client, api, engine: None, meter: None, media: None, rt };
+        let (jobs, todo) = mpsc::channel::<Job>();
+        std::thread::Builder::new()
+            .name("soloist".into())
+            .stack_size(512 * 1024)
+            .spawn(move || todo.into_iter().for_each(|job| job()))
+            .map_err(|e| e.to_string())?;
+        let mut b =
+            Self { sink, client, api, engine: Slot::default(), jobs, wanted: false, meter: None, media: None, rt };
         b.media = b.media_keys(hwnd);
         Ok(b)
     }
@@ -88,22 +110,47 @@ impl Backend {
     pub fn api(&self, c: ApiCmd) {
         self.api.send(c);
     }
+    /// `false`: Soloist soll gar nicht laufen.
     pub fn engine(&self, c: EngineCmd) -> bool {
-        self.engine.as_ref().is_some_and(|e| {
+        if let Some(e) = &*self.engine.lock().unwrap_or_else(PoisonError::into_inner) {
             e.send(c);
-            true
-        })
+        }
+        self.wanted
+    }
+    pub fn engine_wanted(&self) -> bool {
+        self.wanted
+    }
+    /// Der Aufseher hat aufgegeben; erst ein neuer Start hilft.
+    pub fn engine_gave_up(&mut self) {
+        self.wanted = false;
+        self.meter = None;
+    }
+    fn job(&self, f: impl FnOnce() + Send + 'static) {
+        // Scheitert nur, wenn der Thread fehlt, und der endet erst mit der App.
+        let _ = self.jobs.send(Box::new(f));
     }
     pub fn start_engine(&mut self, volume: u8) -> Result<(), Fault> {
-        self.stop_engine();
         let exe = install::find_exe().ok_or(Fault::SoloistMissing)?;
         let cfg = EngineConfig { exe, data_dir: install::data_dir(), cache_dir: install::dir().join("cache"), volume };
-        self.engine = Some(Engine::start(self.rt.handle(), cfg, self.sink.clone()));
+        self.meter = None;
+        self.wanted = true;
+        let (slot, rt, sink) = (self.engine.clone(), self.rt.handle().clone(), self.sink.clone());
+        self.job(move || {
+            drop(put(&slot, None));
+            put(&slot, Some(Engine::start(&rt, cfg, sink)));
+        });
         Ok(())
     }
     pub fn stop_engine(&mut self) {
         self.meter = None;
-        self.engine = None;
+        self.wanted = false;
+        let slot = self.engine.clone();
+        self.job(move || drop(put(&slot, None)));
+    }
+    /// Beim Schließen: Soloist ordentlich beenden, höchstens zwei Sekunden lang.
+    pub fn shutdown(&mut self) {
+        self.meter = None;
+        drop(put(&self.engine, None));
     }
     pub fn start_meter(&mut self, pid: u32, volume: u8, playing: bool) {
         let m = Meter::start(pid);
@@ -111,16 +158,24 @@ impl Backend {
         m.set_active(playing);
         self.meter = Some(m);
     }
+    /// Lädt neben dem laufenden Soloist her und hält es erst zum Austauschen an.
     pub fn install(&mut self) {
-        self.stop_engine();
-        self.rt.spawn(install::run(self.client.clone(), self.sink.clone()));
+        let (slot, rt) = (self.engine.clone(), self.rt.handle().clone());
+        let (client, sink) = (self.client.clone(), self.sink.clone());
+        self.job(move || {
+            let r = rt.block_on(install::download(&client, &sink)).and_then(|()| {
+                drop(put(&slot, None));
+                install::swap()
+            });
+            sink(Event::Install(r.map(|()| InstallStep::Installed)));
+        });
     }
     pub fn save_key(&mut self, key: SecretText) {
         self.stop_engine();
-        let sink = self.sink.clone();
-        self.rt.spawn(async move {
+        let (rt, sink) = (self.rt.handle().clone(), self.sink.clone());
+        self.job(move || {
             let r = match install::find_exe() {
-                Some(exe) => saite_engine::save_key(&exe, &install::data_dir(), &key).await,
+                Some(exe) => rt.block_on(saite_engine::save_key(&exe, &install::data_dir(), &key)),
                 None => Err(Fault::SoloistMissing),
             };
             sink(Event::Install(r.map(|()| InstallStep::KeySaved)));

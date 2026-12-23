@@ -78,6 +78,8 @@ pub struct Glass {
     mouse_light: Pos2,
     mouse_field: Pos2,
     mouse_on: f32,
+    /// Der Durchgang dieses Bildes, damit `fade` genau dieselben Pixel noch einmal zeichnen kann.
+    last: Option<Arc<Uniforms>>,
 }
 
 impl Glass {
@@ -92,6 +94,7 @@ impl Glass {
             mouse_light: Pos2::ZERO,
             mouse_field: Pos2::ZERO,
             mouse_on: 0.0,
+            last: None,
         })
     }
 
@@ -182,11 +185,24 @@ impl Glass {
             thru: s.see_through,
             thick: s.bar_hover,
         };
-        let gpu = self.gpu.clone();
-        painter.add(egui::PaintCallback {
-            rect: s.rect,
-            callback: Arc::new(egui_glow::CallbackFn::new(move |info, p| gpu.draw(p.gl(), &u, info.pixels_per_point))),
-        });
+        self.last = Some(Arc::new(u));
+        painter.add(self.pass(s.rect, [0.0, 0.0]));
+    }
+
+    /// Lässt Inhalt zum Rand hin auslaufen: Das Glas dieses Bildes legt sich mit steigender Deckkraft darüber.
+    /// `bottom`: deckend an der Unterkante, sonst an der Oberkante von `rect`.
+    pub fn fade(&self, rect: Rect, bottom: bool) -> egui::Shape {
+        self.pass(rect, if bottom { [rect.top(), rect.bottom()] } else { [rect.bottom(), rect.top()] })
+    }
+
+    fn pass(&self, rect: Rect, fade: [f32; 2]) -> egui::Shape {
+        let (gpu, Some(u)) = (self.gpu.clone(), self.last.clone()) else { return egui::Shape::Noop };
+        egui::Shape::Callback(egui::PaintCallback {
+            rect,
+            callback: Arc::new(egui_glow::CallbackFn::new(move |info, p| {
+                gpu.draw(p.gl(), &u, fade, info.pixels_per_point);
+            })),
+        })
     }
 }
 
@@ -217,16 +233,23 @@ impl Gpu {
         }
     }
 
-    fn draw(&self, gl: &glow::Context, u: &Uniforms, ppp: f32) {
+    fn draw(&self, gl: &glow::Context, u: &Uniforms, fade: [f32; 2], ppp: f32) {
         // SAFETY: egui_glow ruft uns mit aktivem Kontext auf und stellt danach seinen Zustand wieder her.
         unsafe {
             gl.use_program(Some(self.program));
             gl.bind_vertex_array(Some(self.vao));
-            gl.disable(glow::BLEND);
+            if fade[0] == fade[1] {
+                gl.disable(glow::BLEND);
+            } else {
+                gl.enable(glow::BLEND);
+                gl.blend_equation(glow::FUNC_ADD);
+                gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            }
             let loc = |n: &str| gl.get_uniform_location(self.program, n);
             let f1 = |n: &str, v: f32| gl.uniform_1_f32(loc(n).as_ref(), v);
             let f2 = |n: &str, v: [f32; 2]| gl.uniform_2_f32(loc(n).as_ref(), v[0], v[1]);
             f2("u_size", u.size);
+            f2("u_fade", fade);
             f1("u_ppp", ppp);
             f1("u_time", u.time);
             f2("u_mouse", u.mouse_light);

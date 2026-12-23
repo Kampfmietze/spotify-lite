@@ -156,7 +156,8 @@ pub enum Action {
     CycleRepeat,
     Enqueue(Vec<Uri>),
     SetSaved(Vec<Uri>, bool),
-    CreatePlaylist(String),
+    /// Neue Playlist, auf Wunsch gleich mit diesen Titeln.
+    CreatePlaylist(String, Vec<Uri>),
     RenamePlaylist(Id, String),
     DeletePlaylist(Id),
     AddToPlaylist(Id, Vec<Uri>),
@@ -169,6 +170,7 @@ pub enum Action {
     SetColors(ColorSettings),
     SetSeeThrough(bool),
     SelectDevice(Box<str>),
+    RefreshDevices,
     CopyLink(Uri),
     OpenInSpotify(Uri),
     OpenUrl(String),
@@ -179,8 +181,15 @@ pub enum Action {
     SetupInstall,
     /// Soloist-Schlüssel. Wird nur an Soloist gereicht, nie gespeichert oder protokolliert.
     SetupKey(SecretText),
+    /// Kopplung (noch einmal) versuchen.
     SetupPair,
+    /// Zurück zum Schlüsselfeld.
+    SetupChangeKey,
+    /// Einrichtung verlassen, wenn sie schon einmal fertig war.
+    SetupCancel,
     SetupDone,
+    /// Hinweis auf den Ablauf von Soloist bis zum nächsten Start ausblenden.
+    HideExpiry,
     SignOut,
     Minimize,
     ToggleMaximize,

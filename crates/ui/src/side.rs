@@ -32,7 +32,9 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     }
 }
 
-fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, current: bool, cx: &mut Cx<'_>) {
+/// `rest`: dieser Titel und alles danach; leer beim laufenden.
+fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, rest: &[Arc<Track>], cx: &mut Cx<'_>) {
+    let current = rest.is_empty();
     let inner = r.shrink2(vec2(8.0, 1.0));
     let resp = ui.interact(inner, id, Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}, {}", t.name, t.artist_line())));
@@ -42,10 +44,20 @@ fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, current: bool, cx: &mut Cx
     let x = r.left() + 68.0;
     let w = inner.right() - x - 8.0;
     let (ty, c) = if current { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(1.0)) };
-    widgets::text_col(ui.painter(), pos2(x, r.top() + 7.0), &t.name, ty, c, w);
+    let (nr, cut) = widgets::text_col(ui.painter(), pos2(x, r.top() + 7.0), &t.name, ty, c, w);
+    if cut {
+        ui.interact(nr, id.with("tip"), Sense::hover()).on_hover_text(&*t.name);
+    }
     widgets::text(ui.painter(), pos2(x, r.top() + 27.0), &t.artist_line(), style::SMALL, style::TEXT_DIM, w);
-    if resp.double_clicked() {
-        cx.act(if current { Action::TogglePlay } else { Action::PlayTracks(vec![t.uri()]) });
+    if resp.gained_focus() {
+        ui.scroll_to_rect(r.expand2(vec2(0.0, style::ROW_H)), None);
+    }
+    if resp.double_clicked() || (resp.has_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter))) {
+        cx.act(if current {
+            Action::TogglePlay
+        } else {
+            Action::PlayTracks(rest.iter().filter(|t| t.playable).map(|t| t.uri()).collect())
+        });
     }
     widgets::context_menu(&resp, cx, |ui, cx| {
         if widgets::menu_item(ui, text::ENQUEUE, true, cx) {
@@ -69,7 +81,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
             Id::unique("queue-now"),
             Rect::from_min_size(pos2(pane.left(), y), vec2(pane.width(), style::ROW_H)),
             t,
-            true,
+            &[],
             cx,
         );
         y += style::ROW_H + style::S8;
@@ -84,7 +96,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
                 let r =
                     Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
                 let id = Id::unique(("queue", i));
-                widgets::faded(ui, id, r, a.fade(r), |ui| small_row(ui, id.with("row"), r, &q[i], false, cx));
+                widgets::scoped(ui, id, r, |ui| small_row(ui, id.with("row"), r, &q[i], &q[i..], cx));
             }
         });
     }
@@ -110,8 +122,10 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
                     "computer" => icon::DESKTOP,
                     _ => icon::SPEAKER_HIGH,
                 };
-                let (ty, c) = if d.active { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(1.0)) };
-                widgets::glyph(ui.painter(), pos2(r.left() + 24.0, r.center().y), g, 20.0, d.active, c);
+                let ty = if d.active { style::BODY_STRONG } else { style::BODY };
+                let c = ink(1.0);
+                let gc = if d.active { cx.accent } else { c };
+                widgets::glyph(ui.painter(), pos2(r.left() + 24.0, r.center().y), g, 20.0, d.active, gc);
                 let ty_y = if here { r.top() + 7.0 } else { r.center().y - 10.0 };
                 widgets::text_col(ui.painter(), pos2(r.left() + 52.0, ty_y), &d.name, ty, c, w - 52.0);
                 if here {
@@ -135,6 +149,12 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
         Load::Ready(_) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::DEVICES), text::NO_DEVICES),
     }
     if widgets::button(ui, Id::unique("devices-refresh"), pos2(x, y + 24.0), text::REFRESH, false, true, cx).clicked() {
-        cx.act(Action::ShowSide(Side::Devices));
+        cx.act(Action::RefreshDevices);
+    }
+    if store.me.is_some() {
+        let b = pos2(x, pane.bottom() - 48.0);
+        if widgets::button(ui, Id::unique("sign-out"), b, text::SIGN_OUT, false, true, cx).clicked() {
+            cx.act(Action::SignOut);
+        }
     }
 }

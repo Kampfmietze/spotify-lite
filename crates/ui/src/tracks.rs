@@ -23,18 +23,19 @@ pub fn rows(ui: &mut Ui, a: Area, y0: f32, l: &List<'_>, cx: &mut Cx<'_>) {
     for i in a.rows(y0, style::ROW_H, l.tracks.len()) {
         let r = Rect::from_min_size(pos2(a.left(), y0 + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
         let id = l.key.with(i);
-        widgets::faded(ui, id, r, a.fade(r), |ui| row(ui, id, r, i, l, cx));
+        widgets::scoped(ui, id, r, |ui| row(ui, id, r, i, l, cx));
     }
 }
 
+fn is_playing_here(l: &List<'_>, t: &Track, cx: &Cx<'_>) -> bool {
+    cx.store.is_current(t.id) && (l.context.is_none() || l.context == cx.store.playback.context)
+}
 fn play(l: &List<'_>, i: usize, cx: &mut Cx<'_>) {
     let t = &l.tracks[i];
     if !t.playable {
         return;
     }
-    if cx.store.is_current(t.id) && (l.context.is_none() || l.context == cx.store.playback.context) {
-        cx.act(Action::TogglePlay);
-    } else if let Some(c) = l.context {
+    if let Some(c) = l.context {
         cx.act(Action::PlayContext(c, Some(t.uri())));
     } else {
         cx.act(Action::PlayTracks(l.tracks[i..].iter().filter(|t| t.playable).take(100).map(|t| t.uri()).collect()));
@@ -67,8 +68,14 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
     if over && t.playable {
         let playing = current && cx.store.playback.playing();
         let (g, label) = if playing { (icon::PAUSE, text::PAUSE) } else { (icon::PLAY, text::PLAY) };
-        if widgets::icon_button(ui, id.with("play"), num, &Icon::new(g, label).size(16.0), cx.accent).clicked() {
-            play(l, i, cx);
+        let b = widgets::icon_button(ui, id.with("play"), num, &Icon::new(g, label).size(16.0), cx.accent);
+        // Der zweite Klick eines Doppelklicks soll nicht gleich wieder anhalten.
+        if b.clicked() && !b.double_clicked() {
+            if is_playing_here(l, t, cx) {
+                cx.act(Action::TogglePlay);
+            } else {
+                play(l, i, cx);
+            }
         }
     } else {
         let c = if current { cx.accent } else { ink(dim) };
@@ -87,19 +94,17 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
     ui.painter().galley(pos2(time_r - g.size().x, cy - 8.0), g, ink(dim));
     let heart = square(pos2(time_r - 64.0, cy), 32.0);
     let saved = cx.store.saved.contains(&t.uri());
-    if saved || over || resp.has_focus() {
-        let label = if saved { text::UNLIKE } else { text::LIKE };
-        if widgets::icon_button(
-            ui,
-            id.with("heart"),
-            heart,
-            &Icon::new(icon::HEART, label).size(18.0).on(saved),
-            cx.accent,
-        )
-        .clicked()
+    let label = if saved { text::UNLIKE } else { text::LIKE };
+    let heart_id = id.with("heart");
+    if saved || over || resp.has_focus() || ui.memory(|m| m.has_focus(heart_id)) {
+        if widgets::icon_button(ui, heart_id, heart, &Icon::new(icon::HEART, label).size(18.0).on(saved), cx.accent)
+            .clicked()
         {
             cx.act(Action::SetSaved(vec![t.uri()], !saved));
         }
+    } else {
+        // Unsichtbar, aber mit Tab erreichbar
+        ui.interact(heart, heart_id, Sense::click()).widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
     }
     let mut end = heart.left() - style::S12;
     if l.album && r.width() >= 560.0 {
@@ -120,10 +125,16 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
 
     let resp = if t.playable { resp } else { resp.on_hover_text(text::NOT_PLAYABLE) };
     select(ui, &resp, i, l, cx);
-    if resp.double_clicked() || (resp.has_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter))) {
+    if resp.gained_focus() {
+        // Der Fokus nimmt die Liste mit, so ist jede Zeile mit Tab erreichbar.
+        ui.scroll_to_rect(r.expand2(vec2(0.0, style::ROW_H)), None);
+    }
+    if (resp.double_clicked() && !cx.view.fresh_page)
+        || (resp.has_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter)))
+    {
         play(l, i, cx);
     }
-    if resp.drag_started() {
+    if resp.drag_started_by(egui::PointerButton::Primary) {
         let uris = selected(l, i, cx);
         cx.view.dragging = uris.len();
         resp.dnd_set_drag_payload(uris);
@@ -252,7 +263,7 @@ fn track_menu(resp: &Response, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
 fn pick_playlist(ui: &mut Ui, uris: &[Uri], cx: &mut Cx<'_>) {
     let store = cx.store;
     if widgets::menu_item(ui, text::NEW_PLAYLIST, true, cx) {
-        frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
+        frame::open_dialog(cx, DialogKind::NewPlaylist(uris.to_vec()), String::new());
         ui.close();
     }
     widgets::menu_gap(ui);
@@ -389,7 +400,7 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
             return;
         }
         let cr = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), COLUMNS));
-        widgets::faded(ui, Id::unique("columns"), cr, a.fade(cr), |ui| columns(ui, cr, &list));
+        widgets::scoped(ui, Id::unique("columns"), cr, |ui| columns(ui, cr, &list));
         rows(ui, a, y + COLUMNS, &list, cx);
         // Nachladen, bevor das Ende in Sicht kommt
         if (n as u32) < p.total && a.rows(y + COLUMNS, style::ROW_H, n).end + 20 >= n {

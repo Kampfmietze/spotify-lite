@@ -139,6 +139,10 @@ pub struct Playback {
     pub here: bool,
 }
 impl Playback {
+    /// Läuft oder soll laufen: Auch beim Puffern hält „Pause“ an.
+    pub fn on(&self) -> bool {
+        matches!(self.status, PlayStatus::Playing | PlayStatus::Buffering)
+    }
     pub fn playing(&self) -> bool {
         self.status == PlayStatus::Playing
     }

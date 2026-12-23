@@ -55,6 +55,8 @@ impl App {
             _ => 0,
         };
         fonts::install(&cc.egui_ctx, false);
+        // Strg+Plus würde das Fenster rechnerisch unter die Mindestgröße schieben.
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut settings = if args.demo { Settings::default() } else { Settings::load() };
         args.apply(&mut settings);
         let acrylic = args.shot.is_none() && window_vibrancy::apply_acrylic(cc, None).is_ok();
@@ -208,13 +210,19 @@ impl eframe::App for App {
             s.inject(raw);
         }
     }
+    /// Läuft vor jedem Bild und auch, wenn das Fenster minimiert ist: Medientasten und Soloist brauchen kein Bild.
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        while let Ok(e) = self.events.try_recv() {
+            self.logic.event(e);
+        }
+        if let Some(t) = self.logic.tick() {
+            ctx.request_repaint_after_secs(t);
+        }
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let dt = self.last.elapsed().as_secs_f32();
         self.last = Instant::now();
-        while let Ok(e) = self.events.try_recv() {
-            self.logic.event(e);
-        }
         self.textures.poll();
         if self.logic.wants_wide_fonts && !self.wide_fonts {
             self.wide_fonts = true;
@@ -262,6 +270,9 @@ impl eframe::App for App {
         let accent = saite_ui::widgets::rgb(store.palette.accent);
         let mut cx = Cx { store, view: &mut self.view, covers: &mut self.textures, out: &mut self.out, accent };
         saite_ui::show(ui, &l, &mut cx);
+        for f in saite_ui::widgets::take_fades(&ctx) {
+            f.set(self.glass.fade(f.rect, f.bottom));
+        }
         for a in std::mem::take(&mut self.out) {
             self.logic.act(a);
         }
@@ -286,8 +297,10 @@ impl eframe::App for App {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.logic.flush();
         if let Some(b) = &mut self.logic.backend {
-            b.stop_engine();
+            b.shutdown();
         }
+        // Netzabfragen und Aufträge im Hintergrund nicht abwarten; Dateien schreibt hier niemand mehr.
+        std::process::exit(0);
     }
 }
 

@@ -43,6 +43,12 @@ pub trait CoverSource {
 #[derive(Default)]
 pub struct View {
     pub scrub: Option<f32>,
+    /// Esc beim Ziehen: Rest der Bewegung ignorieren.
+    scrub_dropped: bool,
+    menu_was_open: bool,
+    /// Seite eben gewechselt: Der zweite Klick eines Doppelklicks gehört noch zur alten.
+    fresh_page: bool,
+    page_since: Option<(saite_core::Route, f64)>,
     pub bar_hover: f32,
     menu_picks_playlist: bool,
     selection: Selection,
@@ -53,6 +59,8 @@ pub struct View {
     lyrics: now::LyricsView,
     color_role: usize,
     client_id: String,
+    /// Gespeicherte Client ID schon einmal ins Feld gesetzt?
+    client_id_shown: bool,
     soloist_key: String,
     /// Titel, die gerade gezogen werden.
     dragging: usize,
@@ -70,7 +78,8 @@ struct Dialog {
 }
 #[derive(Clone, PartialEq)]
 enum DialogKind {
-    NewPlaylist,
+    /// Diese Titel kommen gleich hinein.
+    NewPlaylist(Vec<Uri>),
     RenamePlaylist(saite_core::Id),
     DeletePlaylist(saite_core::Id),
     SaveCombo,
@@ -160,6 +169,11 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     widgets::apply_style(ui.ctx(), &cx.store.palette);
     let now = cx.store.palette;
     ui.data_mut(|d| d.insert_temp(Id::unique("palette-now"), now));
+    let t = ui.input(|i| i.time);
+    if cx.view.page_since.as_ref().is_none_or(|p| p.0 != cx.store.route) {
+        cx.view.page_since = Some((cx.store.route.clone(), t));
+    }
+    cx.view.fresh_page = cx.view.page_since.as_ref().is_some_and(|p| t - p.1 < 0.5);
     frame::titlebar(ui, l, cx);
     if cx.store.setup.is_some() {
         setup::show(ui, l.content, cx);
@@ -227,7 +241,7 @@ fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[sai
             continue;
         }
         let id = id.with(i);
-        widgets::faded(ui, id, r, 1.0, |ui| {
+        widgets::scoped(ui, id, r, |ui| {
             let resp = ui.interact(r, id.with("tile"), egui::Sense::click());
             resp.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {}", it.name, it.sub))
@@ -235,15 +249,8 @@ fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[sai
             widgets::state_fill(ui, &resp, r.expand(6.0), 8.0, false);
             widgets::focus_ring(ui, &resp, r.expand(6.0), 8.0, cx.accent);
             let c = Rect::from_min_size(r.min, Vec2::splat(g.tile));
-            // Cover bleiben unangetastet, erst ganz am Rand blenden sie als Ganzes mit aus.
-            let edge = Rect::from_min_max(c.min, pos2(c.right(), c.top() + 40.0));
-            let low = Rect::from_min_max(pos2(c.left(), c.bottom() - 40.0), c.max);
-            widgets::faded(ui, id.with("c"), c, a.fade(edge).max(a.fade(low)), |ui| {
-                widgets::cover(ui, c, &it.covers, cx)
-            });
+            widgets::cover(ui, c, &it.covers, cx);
             let y = c.bottom() + 8.0;
-            let label = Rect::from_min_size(pos2(r.left(), y), vec2(g.tile, 38.0));
-            ui.multiply_opacity(a.fade(label));
             widgets::text_tip(ui, id.with("n"), pos2(r.left(), y), &it.name, style::BODY, 1.0, g.tile);
             widgets::text(ui.painter(), pos2(r.left(), y + 20.0), &it.sub, style::SMALL, style::TEXT_DIM, g.tile);
             if resp.clicked() {

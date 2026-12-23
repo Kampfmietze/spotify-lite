@@ -63,7 +63,7 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
 pub fn section(ui: &mut Ui, a: widgets::Area, at: egui::Pos2, s: &str) {
     let r = Rect::from_min_size(at, vec2(a.width() - 48.0, 26.0));
     if r.intersects(a.view) {
-        widgets::faded(ui, Id::unique(("section", s)), r, a.fade(r), |ui| header_text(ui, at, s));
+        widgets::scoped(ui, Id::unique(("section", s)), r, |ui| header_text(ui, at, s));
     }
 }
 

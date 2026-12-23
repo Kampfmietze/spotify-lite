@@ -101,7 +101,8 @@ struct Closed {
 }
 impl Gate {
     fn close(&self, area: Option<Area>, wait: Duration) {
-        let until = Instant::now() + wait;
+        // Gedeckelt, damit eine absurde Antwort die Uhr nicht überlaufen lässt.
+        let until = Instant::now() + wait.min(Duration::from_secs(7 * 86_400));
         let mut g = lock(&self.0);
         match area {
             None => g.all = g.all.max(Some(until)),

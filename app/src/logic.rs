@@ -31,8 +31,20 @@ pub struct Logic {
     paging: HashSet<Context>,
     /// Kontext, den Soloist nicht kennt, weil wir lose Titel daraus spielen (Lieblingssongs).
     loose: Option<Context>,
-    play_when_loaded: bool,
-    /// Nach „Spotify bremst“ von selbst neu versuchen.
+    /// Lieblingssongs ab diesem Titel spielen, sobald genug Seiten da sind.
+    liked_start: Option<Option<Uri>>,
+    /// Nach einem Fehler hier nicht vor diesem Zeitpunkt weiterladen.
+    blocked: HashMap<Context, Instant>,
+    /// Beim Verlassen verwerfen, weil sich der Inhalt geändert hat.
+    dirty: HashSet<Context>,
+    /// Titel für die Playlist, die gerade angelegt wird.
+    new_tracks: Vec<Uri>,
+    searching_more: bool,
+    /// Eigene Lautstärkeänderung: Soloists verspätetes Echo so lange überhören.
+    volume_mine: Option<Instant>,
+    /// Bis dahin muss die Anmeldung geantwortet haben.
+    sign_in_due: Option<Instant>,
+    /// Nach „Spotify bremst“ oder ohne Netz von selbst neu versuchen.
     retry_due: Option<Instant>,
     order: Vec<Context>,
     /// Neue Titel mit asiatischer Schrift oder Emojis gesehen?
@@ -56,7 +68,13 @@ impl Logic {
             asked: HashMap::new(),
             paging: HashSet::new(),
             loose: None,
-            play_when_loaded: false,
+            liked_start: None,
+            blocked: HashMap::new(),
+            dirty: HashSet::new(),
+            new_tracks: Vec::new(),
+            searching_more: false,
+            volume_mine: None,
+            sign_in_due: None,
             retry_due: None,
             order: Vec::new(),
             wants_wide_fonts: false,
@@ -83,6 +101,9 @@ impl Logic {
         }
         self.store.home = Load::Loading;
         self.store.library = Load::Loading;
+        if has_id {
+            self.sign_in_due = Some(Instant::now() + Duration::from_secs(12));
+        }
     }
     fn start_engine(&mut self) {
         let v = self.store.settings.volume;
@@ -134,14 +155,21 @@ impl Logic {
             self.engine(EngineCmd::Volume(self.store.playback.volume));
         }
         if due(&mut self.retry_due) {
-            self.retry();
+            self.reload();
+        }
+        if due(&mut self.sign_in_due) && self.store.me.is_none() && self.store.setup.is_none() {
+            // Ohne Netz und ohne gemerktes Konto meldet sich die Anmeldung erst, wenn Spotify antwortet.
+            self.store.fault.get_or_insert(Fault::Offline);
+            self.retry_after(&Fault::Offline);
+            self.store.home = Load::Failed(Fault::Offline);
+            self.store.library = Load::Failed(Fault::Offline);
         }
         if due(&mut self.save_due) && !self.store.demo {
             let _ = self.store.settings.save();
         }
         let ms = now_ms();
         self.store.notices.retain(|n| n.until_ms.is_none_or(|u| u > ms));
-        let mut next = [self.search_due, self.volume_due, self.save_due, self.retry_due]
+        let mut next = [self.search_due, self.volume_due, self.save_due, self.retry_due, self.sign_in_due]
             .iter()
             .flatten()
             .map(|d| d.saturating_duration_since(now).as_secs_f32())
@@ -175,6 +203,13 @@ impl Logic {
     }
     fn arrive(&mut self) {
         let r = self.history[self.at].clone();
+        // Geänderte Listen beim nächsten Besuch frisch holen
+        let gone: Vec<Context> = self.dirty.iter().copied().filter(|c| r != Route::Tracks(*c)).collect();
+        for c in gone {
+            self.dirty.remove(&c);
+            self.store.pages.remove(&c);
+            self.asked.remove(&c);
+        }
         self.store.can_back = self.at > 0;
         self.store.can_forward = self.at + 1 < self.history.len();
         self.store.route = r.clone();
@@ -201,7 +236,35 @@ impl Logic {
             _ => {}
         }
     }
+    /// Sammelt Seiten, bis `LIKED_MAX` Titel ab der gewählten Zeile da sind, und startet dann.
+    fn play_liked(&mut self) {
+        let c = Context::Liked;
+        let Some(from) = self.liked_start else { return };
+        let Some(p) = self.store.pages.get(&c).and_then(Load::ready) else {
+            self.liked_start = None;
+            return;
+        };
+        let start = from.and_then(|u| p.tracks.iter().position(|t| t.id == u.id)).unwrap_or(0);
+        let list: Vec<Uri> = p.tracks[start..].iter().filter(|t| t.playable).take(LIKED_MAX).map(|t| t.uri()).collect();
+        let next = self.asked.get(&c).and_then(|last| saite_api::next_offset(c, *last, p.total));
+        let blocked = self.blocked.get(&c).is_some_and(|t| *t > Instant::now());
+        if list.len() < LIKED_MAX && next.is_some() && !blocked {
+            return self.act(Action::LoadMore(c));
+        }
+        self.liked_start = None;
+        if let Some(first) = list.first().and_then(|u| self.known_track(*u)) {
+            if !self.store.is_current(first.id) {
+                self.show_track(first, Some(c));
+            }
+            self.loose = Some(c);
+            self.api(ApiCmd::PlayTracks { tracks: list, device: text::APP.into() });
+        } else {
+            self.notice(text::EMPTY_LIKED, None);
+        }
+    }
     fn load_page(&mut self, c: Context) {
+        self.paging.remove(&c);
+        self.blocked.remove(&c);
         self.store.pages.insert(c, Load::Loading);
         self.asked.insert(c, 0);
         self.api(ApiCmd::Tracks { of: c, offset: 0 });
@@ -315,7 +378,11 @@ impl Logic {
                     self.arrive();
                 }
             }
-            Action::FocusSearch => {}
+            Action::FocusSearch => {
+                if self.store.route != Route::Search || self.store.lyrics_big {
+                    self.go(Route::Search);
+                }
+            }
             Action::SearchText(q) => {
                 if self.store.route != Route::Search {
                     self.go(Route::Search);
@@ -327,7 +394,9 @@ impl Logic {
                 }
                 self.search_due = Some(Instant::now() + Duration::from_millis(280));
             }
+            Action::SearchMore if self.searching_more => {}
             Action::SearchMore => {
+                self.searching_more = true;
                 let offset = self.store.search.ready().map_or(0, |r| {
                     r.tracks.len().max(r.albums.len()).max(r.artists.len()).max(r.playlists.len()).div_ceil(10) * 10
                 });
@@ -336,7 +405,8 @@ impl Logic {
             Action::LoadMore(c) => {
                 if let Some(Load::Ready(p)) = self.store.pages.get(&c) {
                     // Erst weiter, wenn die vorige Seite angekommen ist.
-                    let Some(last) = self.asked.get(&c).copied().filter(|_| !self.paging.contains(&c)) else { return };
+                    let busy = self.paging.contains(&c) || self.blocked.get(&c).is_some_and(|t| *t > Instant::now());
+                    let Some(last) = self.asked.get(&c).copied().filter(|_| !busy) else { return };
                     if let Some(next) = saite_api::next_offset(c, last, p.total) {
                         self.paging.insert(c);
                         self.api(ApiCmd::Tracks { of: c, offset: next });
@@ -362,20 +432,15 @@ impl Logic {
                     None => {}
                 }
                 self.loose = None;
+                self.liked_start = None;
                 if c == Context::Liked && !demo {
                     // Soloist kann den Kontext der Lieblingssongs nicht laden, deshalb eine Titelliste.
-                    let list: Vec<Uri> = self.store.pages.get(&c).and_then(Load::ready).map_or_else(Vec::new, |p| {
-                        let from = t.and_then(|u| p.tracks.iter().position(|x| x.id == u.id)).unwrap_or(0);
-                        p.tracks[from..].iter().filter(|t| t.playable).take(LIKED_MAX).map(|t| t.uri()).collect()
-                    });
-                    if list.is_empty() {
-                        // Vom Menü aus gestartet, ohne die Seite je geöffnet zu haben
-                        self.play_when_loaded = true;
+                    self.liked_start = Some(t);
+                    if self.store.pages.get(&c).and_then(Load::ready).is_some() {
+                        self.play_liked();
+                    } else {
                         self.order.push(c);
                         self.load_page(c);
-                    } else {
-                        self.loose = Some(c);
-                        self.api(ApiCmd::PlayTracks { tracks: list, device: text::APP.into() });
                     }
                 } else {
                     self.api(ApiCmd::PlayContext { of: c, track: t, device: text::APP.into() });
@@ -389,7 +454,7 @@ impl Logic {
                 self.api(ApiCmd::PlayTracks { tracks: v, device: text::APP.into() });
             }
             Action::TogglePlay if self.store.playback.track.is_some() => {
-                let on = !matches!(self.store.playback.status, PlayStatus::Playing | PlayStatus::Buffering);
+                let on = !self.store.playback.on();
                 self.set_playing(on);
             }
             Action::TogglePlay => {}
@@ -427,6 +492,7 @@ impl Logic {
                 if let Some(m) = self.backend.as_ref().and_then(|b| b.meter.as_ref()) {
                     m.set_volume(v);
                 }
+                self.volume_mine = Some(Instant::now() + Duration::from_millis(700));
                 // Beim Ziehen höchstens alle 60 ms ein Befehl
                 self.volume_due.get_or_insert(Instant::now() + Duration::from_millis(60));
                 self.save_soon();
@@ -474,9 +540,13 @@ impl Logic {
                     };
                 }
                 self.drop_liked(&uris);
+                self.update_library(&uris, on);
                 self.api(ApiCmd::SetSaved { uris, saved: on });
             }
-            Action::CreatePlaylist(n) => self.api(ApiCmd::CreatePlaylist { name: n.into() }),
+            Action::CreatePlaylist(n, t) => {
+                self.new_tracks = t;
+                self.api(ApiCmd::CreatePlaylist { name: n.into() });
+            }
             Action::RenamePlaylist(id, n) => {
                 let uri = Uri::new(Kind::Playlist, id);
                 if let Load::Ready(l) = &mut self.store.library
@@ -500,6 +570,15 @@ impl Logic {
                 self.api(ApiCmd::Unfollow(uri));
             }
             Action::AddToPlaylist(id, tracks) => {
+                // Ist die Playlist ganz geladen, stehen die Titel sofort am Ende.
+                let c = Context::Uri(Uri::new(Kind::Playlist, id));
+                let new: Vec<_> = tracks.iter().filter_map(|u| self.known_track(*u)).collect();
+                if self.all_loaded(c)
+                    && let Some(Load::Ready(p)) = self.store.pages.get_mut(&c)
+                {
+                    p.total += new.len() as u32;
+                    p.tracks.extend(new);
+                }
                 self.api(ApiCmd::AddToPlaylist { id, tracks });
                 self.notice(text::ADDED_TO_PLAYLIST, None);
             }
@@ -543,6 +622,10 @@ impl Logic {
             Action::SetSeeThrough(on) => {
                 self.store.settings.see_through = on;
                 self.save_soon();
+            }
+            Action::RefreshDevices => {
+                self.store.devices = Load::Loading;
+                self.api(ApiCmd::Devices);
             }
             Action::SelectDevice(d) => {
                 if let Load::Ready(l) = &mut self.store.devices {
@@ -603,12 +686,34 @@ impl Logic {
                 }
             }
             Action::SetupPair => self.pair(),
+            Action::SetupChangeKey => {
+                if let Some(b) = &mut self.backend {
+                    b.stop_engine();
+                }
+                self.store.setup_busy = false;
+                self.store.setup_fault = None;
+                self.store.setup = Some(SetupStep::Soloist { progress: None, installed: true });
+            }
+            Action::SetupCancel => {
+                self.store.setup = None;
+                self.store.setup_busy = false;
+                self.store.setup_fault = None;
+                if self.backend.as_ref().is_some_and(|b| !b.engine_wanted()) {
+                    self.start_engine();
+                }
+            }
+            Action::HideExpiry => self.store.soloist_days_left = None,
             Action::SetupDone => {
                 self.store.setup = None;
                 self.store.settings.setup_done = true;
                 self.save_soon();
             }
-            Action::SignOut => self.api(ApiCmd::SignOut),
+            Action::SignOut => {
+                if let Some(b) = &mut self.backend {
+                    b.stop_engine();
+                }
+                self.api(ApiCmd::SignOut);
+            }
             Action::Minimize => self.ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
             Action::ToggleMaximize => self.ctx.send_viewport_cmd(ViewportCommand::Maximized(!self.store.maximized)),
             Action::CloseWindow => self.ctx.send_viewport_cmd(ViewportCommand::Close),
@@ -618,15 +723,62 @@ impl Logic {
     fn open(&self, url: &str) {
         self.ctx.open_url(egui::OpenUrl::new_tab(url));
     }
+    /// Die Lieblingssongs stimmen jetzt nicht mehr: beim Verlassen verwerfen, beim nächsten Besuch neu laden.
     fn drop_liked(&mut self, uris: &[Uri]) {
-        // Die Lieblingssongs stimmen jetzt nicht mehr; beim nächsten Besuch neu laden.
-        if uris.iter().any(|u| u.kind == Kind::Track)
-            && self.store.route != Route::Tracks(Context::Liked)
-            && !self.store.demo
-        {
+        if self.store.demo || !uris.iter().any(|u| u.kind == Kind::Track) {
+            return;
+        }
+        if self.store.route == Route::Tracks(Context::Liked) {
+            self.dirty.insert(Context::Liked);
+        } else {
             self.store.pages.remove(&Context::Liked);
         }
     }
+    /// Gespeicherte Alben, Künstler und Playlists sofort in der Bibliothek zeigen oder entfernen.
+    fn update_library(&mut self, uris: &[Uri], on: bool) {
+        for u in uris.iter().filter(|u| u.kind != Kind::Track) {
+            let item = if on { self.known_item(*u) } else { None };
+            let Load::Ready(l) = &mut self.store.library else { return };
+            let list = match u.kind {
+                Kind::Album => &mut l.albums,
+                Kind::Artist => &mut l.artists,
+                _ => &mut l.playlists,
+            };
+            list.retain(|i| i.uri != *u);
+            if let Some(i) = item {
+                list.insert(0, i);
+            }
+        }
+    }
+    fn known_item(&self, u: Uri) -> Option<Item> {
+        let s = &self.store;
+        let new = |name: &str, sub: &str, covers: &Covers, editable| Item {
+            uri: u,
+            name: name.into(),
+            sub: sub.into(),
+            covers: covers.clone(),
+            editable,
+            snapshot: None,
+        };
+        if let Some(p) = s.pages.get(&Context::Uri(u)).and_then(Load::ready) {
+            return Some(new(&p.name, &p.by, &p.covers, p.editable));
+        }
+        if let Some(a) = s.artists.get(&u.id).and_then(Load::ready).filter(|_| u.kind == Kind::Artist) {
+            return Some(new(&a.name, "", &a.covers, false));
+        }
+        let found = s.search.ready().into_iter().flat_map(|r| r.albums.iter().chain(&r.artists).chain(&r.playlists));
+        let home = s.home.ready().into_iter().flat_map(|h| &h.top_artists);
+        let albums = s.artists.values().filter_map(Load::ready).flat_map(|a| &a.albums);
+        found.chain(home).chain(albums).find(|i| i.uri == u).cloned()
+    }
+    fn all_loaded(&self, c: Context) -> bool {
+        self.store
+            .pages
+            .get(&c)
+            .and_then(Load::ready)
+            .is_some_and(|p| self.asked.get(&c).is_none_or(|last| saite_api::next_offset(c, *last, p.total).is_none()))
+    }
+    /// „Erneut versuchen“: erst die Ursache beheben, dann alles Fehlgeschlagene neu laden.
     fn retry(&mut self) {
         match self.store.fault.take() {
             Some(Fault::SoloistMissing | Fault::SoloistExpired) => return self.act(Action::SetupInstall),
@@ -635,26 +787,40 @@ impl Logic {
             Some(Fault::SoloistCrashed) => self.start_engine(),
             _ => {}
         }
+        if matches!(self.store.lyrics, Load::Failed(_))
+            && let (Some(t), Some(b)) = (self.store.playback.track.clone(), &self.backend)
+        {
+            self.store.lyrics = Load::Loading;
+            b.lyrics(t);
+        }
+        self.reload();
+    }
+    /// Lädt nach, was fehlt. Was schon dasteht, bleibt stehen, bis Neues da ist.
+    fn reload(&mut self) {
+        self.blocked.clear();
         if self.store.library.ready().is_none() {
             self.store.library = Load::Loading;
-            self.api(ApiCmd::Library);
         }
-        match self.store.route.clone() {
-            Route::Home => {
-                self.store.home = Load::Loading;
-                self.api(ApiCmd::Home);
-            }
-            Route::Search => self.search_due = Some(Instant::now()),
-            Route::Tracks(c) => self.load_page(c),
-            Route::Artist(id) => {
-                self.store.artists.remove(&id);
-                self.arrive();
-            }
+        self.api(ApiCmd::Library);
+        if self.store.home.ready().is_none() {
+            self.store.home = Load::Loading;
+            self.api(ApiCmd::Home);
         }
+        let failed: Vec<Context> =
+            self.store.pages.iter().filter(|(_, l)| matches!(l, Load::Failed(_))).map(|(c, _)| *c).collect();
+        for c in failed {
+            self.store.pages.remove(&c);
+        }
+        self.store.artists.retain(|_, l| !matches!(l, Load::Failed(_)));
+        if matches!(self.store.search, Load::Failed(_)) {
+            self.search_due = Some(Instant::now());
+        }
+        self.arrive();
     }
     fn pair(&mut self) {
         self.store.setup = Some(SetupStep::Pair);
         self.store.setup_busy = true;
+        self.store.setup_fault = None;
         self.start_engine();
     }
 
@@ -666,10 +832,12 @@ impl Logic {
                 if self.store.is_current(track) {
                     self.store.lyrics = match result {
                         Ok(l) => {
-                            if let Lyrics::Synced(v) = &l {
-                                self.wants_wide_fonts =
-                                    self.wants_wide_fonts || v.iter().any(|l| crate::fonts::needs_wide(&l.text));
-                            }
+                            let wide = match &l {
+                                Lyrics::Synced(v) => v.iter().any(|l| crate::fonts::needs_wide(&l.text)),
+                                Lyrics::Plain(s) => crate::fonts::needs_wide(s),
+                                _ => false,
+                            };
+                            self.wants_wide_fonts |= wide;
                             Load::Ready(l)
                         }
                         Err(f) => Load::Failed(f),
@@ -683,7 +851,11 @@ impl Logic {
             }
             Event::Install(Ok(InstallStep::Installed)) => {
                 self.store.setup_busy = false;
-                if install::has_data() {
+                if self.store.settings.setup_done {
+                    // Nur eine neue Fassung: Schlüssel und Kopplung gelten weiter.
+                    self.store.setup = None;
+                    self.start_engine();
+                } else if install::has_data() {
                     self.pair();
                 } else {
                     self.store.setup = Some(SetupStep::Soloist { progress: None, installed: true });
@@ -696,8 +868,8 @@ impl Logic {
             }
             Event::Media(k) => match k {
                 MediaKey::Toggle => self.act(Action::TogglePlay),
-                MediaKey::Play if !self.store.playback.playing() => self.act(Action::TogglePlay),
-                MediaKey::Pause if self.store.playback.playing() => self.act(Action::TogglePlay),
+                MediaKey::Play if !self.store.playback.on() => self.act(Action::TogglePlay),
+                MediaKey::Pause if self.store.playback.on() => self.act(Action::TogglePlay),
                 MediaKey::Next => self.act(Action::Next),
                 MediaKey::Prev => self.act(Action::Prev),
                 MediaKey::SeekTo(ms) => self.act(Action::Seek(ms)),
@@ -719,6 +891,9 @@ impl Logic {
             EngineEvent::Auth { logged_in, .. } => {
                 if self.store.setup == Some(SetupStep::Pair) {
                     self.store.setup_busy = !logged_in;
+                    if logged_in {
+                        self.store.setup_fault = None;
+                    }
                 } else if logged_in && self.store.fault == Some(Fault::SoloistNotPaired) {
                     self.store.fault = None;
                 } else if !logged_in {
@@ -744,8 +919,14 @@ impl Logic {
                 }
                 self.playback_changed(new != old);
             }
-            EngineEvent::Position(a) => self.store.playback.anchor = a,
+            EngineEvent::Position(a) => {
+                self.before = None;
+                self.store.playback.anchor = a;
+            }
             EngineEvent::Volume(v) => {
+                if self.volume_mine.is_some_and(|t| t > Instant::now()) {
+                    return;
+                }
                 if self.volume_due.is_none() {
                     self.store.playback.volume = v;
                 }
@@ -754,6 +935,7 @@ impl Logic {
                 }
             }
             EngineEvent::Options { shuffle, repeat } => {
+                self.before = None;
                 self.store.playback.shuffle = shuffle;
                 self.store.playback.repeat = repeat;
             }
@@ -774,6 +956,9 @@ impl Logic {
             EngineEvent::Stopped { fault, retry_in_s } => {
                 if let Some(b) = &mut self.backend {
                     b.meter = None;
+                    if retry_in_s.is_none() {
+                        b.engine_gave_up();
+                    }
                 }
                 if self.store.setup.is_some() {
                     self.store.setup_fault = Some(fault.clone());
@@ -802,7 +987,9 @@ impl Logic {
         if self.store.setup == Some(SetupStep::Account) {
             if self.store.settings.setup_done {
                 self.store.setup = None;
-                self.start_engine();
+                if self.backend.as_ref().is_some_and(|b| !b.engine_wanted()) {
+                    self.start_engine();
+                }
             } else if install::find_exe().is_none() {
                 self.store.setup = Some(SetupStep::Soloist { progress: None, installed: false });
             } else if install::has_data() {
@@ -811,8 +998,15 @@ impl Logic {
                 self.store.setup = Some(SetupStep::Soloist { progress: None, installed: true });
             }
         }
+        // Mit der neuen Anmeldung sind offene Anfragen verfallen.
+        self.sign_in_due = None;
+        self.paging.clear();
+        self.searching_more = false;
+        self.store.pages.retain(|_, l| l.ready().is_some());
+        self.store.artists.retain(|_, l| l.ready().is_some());
         self.api(ApiCmd::Library);
         self.api(ApiCmd::Home);
+        self.arrive();
     }
     fn api_event(&mut self, e: ApiEvent) {
         match e {
@@ -841,9 +1035,7 @@ impl Logic {
                 }
             }
             ApiEvent::Library(Err(f)) => {
-                if let Fault::Throttled(s) = f {
-                    self.retry_in(s);
-                }
+                self.retry_after(&f);
                 if self.store.library.ready().is_some() {
                     self.store.fault = Some(f);
                 } else {
@@ -857,8 +1049,8 @@ impl Logic {
                     self.look_items(&h.top_artists);
                     self.check_saved(&all);
                 }
-                if let Err(Fault::Throttled(s)) = r {
-                    self.retry_in(s);
+                if let Err(f) = &r {
+                    self.retry_after(f);
                 }
                 if self.store.home.ready().is_none() || r.is_ok() {
                     self.store.home = into_load(r);
@@ -873,6 +1065,9 @@ impl Logic {
                 self.store.artists.insert(id, into_load(page));
             }
             ApiEvent::Search { query, offset, results } => {
+                if offset > 0 {
+                    self.searching_more = false;
+                }
                 if *query != *self.store.search_query.trim() {
                     return;
                 }
@@ -908,14 +1103,22 @@ impl Logic {
             }
             ApiEvent::PlaylistChanged { id } => {
                 let c = Context::Uri(Uri::new(Kind::Playlist, id));
-                if self.store.route == Route::Tracks(c) {
+                if self.store.route != Route::Tracks(c) {
+                    self.store.pages.remove(&c);
+                } else if self.all_loaded(c) {
+                    // Die Anzeige stimmt schon; neu laden würde nur die Rollposition kosten.
+                    self.dirty.insert(c);
+                } else {
                     self.asked.insert(c, 0);
                     self.api(ApiCmd::Tracks { of: c, offset: 0 });
-                } else {
-                    self.store.pages.remove(&c);
                 }
             }
             ApiEvent::PlaylistCreated(i) => {
+                self.wants_wide_fonts |= crate::fonts::needs_wide(&i.name);
+                let tracks = std::mem::take(&mut self.new_tracks);
+                if !tracks.is_empty() {
+                    self.api(ApiCmd::AddToPlaylist { id: i.uri.id, tracks });
+                }
                 let r = Route::Tracks(Context::Uri(i.uri));
                 if let Load::Ready(l) = &mut self.store.library {
                     l.playlists.insert(0, i);
@@ -929,6 +1132,9 @@ impl Logic {
     fn failed(&mut self, cmd: ApiCmd, fault: Fault) {
         match cmd {
             ApiCmd::SetSaved { uris, saved } => {
+                if uris.iter().any(|u| u.kind != Kind::Track) {
+                    self.api(ApiCmd::Library);
+                }
                 for u in uris {
                     if saved {
                         self.store.saved.remove(&u)
@@ -944,7 +1150,25 @@ impl Logic {
                 }
             }
             ApiCmd::RemoveFromPlaylist { id, .. } => self.load_page(Context::Uri(Uri::new(Kind::Playlist, id))),
-            ApiCmd::RenamePlaylist { .. } | ApiCmd::Unfollow(_) => self.api(ApiCmd::Library),
+            ApiCmd::AddToPlaylist { id, .. } => {
+                let c = Context::Uri(Uri::new(Kind::Playlist, id));
+                if self.store.route == Route::Tracks(c) {
+                    self.load_page(c);
+                } else {
+                    self.store.pages.remove(&c);
+                }
+            }
+            ApiCmd::RenamePlaylist { id, .. } => {
+                self.api(ApiCmd::Library);
+                let c = Context::Uri(Uri::new(Kind::Playlist, id));
+                if self.store.route == Route::Tracks(c) {
+                    self.load_page(c);
+                } else {
+                    self.store.pages.remove(&c);
+                }
+            }
+            ApiCmd::CreatePlaylist { .. } => self.new_tracks.clear(),
+            ApiCmd::Unfollow(_) => self.api(ApiCmd::Library),
             ApiCmd::Transfer { .. } => self.api(ApiCmd::Devices),
             ApiCmd::SignIn { .. } => {
                 self.store.setup_busy = false;
@@ -955,8 +1179,15 @@ impl Logic {
         }
         self.notice(text::fault(&fault), None);
     }
-    fn retry_in(&mut self, s: u32) {
-        self.retry_due = Some(Instant::now() + Duration::from_secs(u64::from(s) + 1));
+    /// Gebremst oder ohne Netz: von selbst wiederkommen. Liefert die Wartezeit in Sekunden.
+    fn retry_after(&mut self, f: &Fault) -> u64 {
+        let s = match f {
+            Fault::Throttled(s) => u64::from(*s).min(86_400) + 1,
+            Fault::Offline => 15,
+            _ => return 10,
+        };
+        self.retry_due = Some(Instant::now() + Duration::from_secs(s));
+        s
     }
     fn check_saved(&mut self, t: &[Arc<Track>]) {
         if self.backend.is_some() && !t.is_empty() {
@@ -974,13 +1205,18 @@ impl Logic {
             }
         }
         self.paging.remove(&of);
-        if let Err(Fault::Throttled(s)) = &page {
-            self.retry_in(*s);
+        if let Err(f) = &page {
+            let s = self.retry_after(f);
+            self.blocked.insert(of, Instant::now() + Duration::from_secs(s));
         }
         // Eine Seite, die inzwischen verdrängt wurde, bleibt draußen.
         let slot = self.store.pages.get_mut(&of);
         match (page, slot) {
-            (Ok(p), Some(Load::Ready(old))) if offset > 0 => {
+            // Eine späte Antwort von vor einem Neuladen passt nicht mehr und bleibt draußen.
+            (Ok(p), Some(Load::Ready(old)))
+                if offset > 0
+                    && self.asked.get(&of).and_then(|l| saite_api::next_offset(of, *l, old.total)) == Some(offset) =>
+            {
                 old.total = p.total;
                 old.tracks.extend(p.tracks);
                 self.asked.insert(of, offset);
@@ -988,9 +1224,6 @@ impl Logic {
             (Ok(p), _) if offset == 0 => {
                 self.asked.insert(of, 0);
                 self.store.pages.insert(of, Load::Ready(p));
-                if of == Context::Liked && std::mem::take(&mut self.play_when_loaded) {
-                    self.act(Action::PlayContext(of, None));
-                }
             }
             (Err(f), Some(Load::Ready(_))) => {
                 // `asked` bleibt stehen, beim Weiterrollen wird dieselbe Seite neu geholt.
@@ -1001,6 +1234,9 @@ impl Logic {
             }
             _ => {}
         }
+        if of == Context::Liked && self.liked_start.is_some() {
+            self.play_liked();
+        }
     }
 }
 fn into_load<T>(r: Result<T, Fault>) -> Load<T> {
@@ -1009,3 +1245,7 @@ fn into_load<T>(r: Result<T, Fault>) -> Load<T> {
         Err(f) => Load::Failed(f),
     }
 }
+
+#[cfg(test)]
+#[path = "logic_tests.rs"]
+mod tests;

@@ -1,0 +1,136 @@
+//! Zustandsfehler, die die Prüfung in Welle 3 gefunden hat. Ohne Hintergrund antwortet `demo::answer`.
+use super::*;
+
+fn logic() -> Logic {
+    let mut s = Store::new(Settings::default());
+    s.demo = true;
+    let mut l = Logic::new(egui::Context::default(), s, None);
+    // Ab hier wie im echten Betrieb, nur ohne Netz
+    l.store.demo = false;
+    l
+}
+fn playlist(n: usize) -> Context {
+    Context::Uri(Uri::new(Kind::Playlist, demo::id(4, n)))
+}
+fn page(total: u32, tracks: usize) -> TrackPage {
+    TrackPage {
+        name: "x".into(),
+        by: "".into(),
+        by_artist: None,
+        year: None,
+        covers: Covers::default(),
+        editable: true,
+        tracks: (0..tracks).map(demo::track).collect(),
+        total,
+    }
+}
+fn tracks(l: &mut Logic, of: Context, offset: u32, page: Result<TrackPage, Fault>) {
+    l.event(Event::Api(ApiEvent::Tracks { of, offset, page }));
+}
+fn shown(l: &Logic, c: Context) -> usize {
+    l.store.pages.get(&c).and_then(Load::ready).map_or(0, |p| p.tracks.len())
+}
+
+#[test]
+fn empty_liked_songs_do_not_loop() {
+    let mut l = logic();
+    l.store.pages.insert(Context::Liked, Load::Ready(page(0, 0)));
+    l.asked.insert(Context::Liked, 0);
+    l.act(Action::PlayContext(Context::Liked, None));
+    assert!(l.liked_start.is_none());
+    assert_eq!(l.store.notices.last().map(|n| n.text.as_str()), Some(text::EMPTY_LIKED));
+}
+#[test]
+fn failed_liked_songs_never_start_later() {
+    let mut l = logic();
+    l.liked_start = Some(None);
+    tracks(&mut l, Context::Liked, 0, Err(Fault::Offline));
+    assert!(l.liked_start.is_none());
+    tracks(&mut l, Context::Liked, 0, Ok(page(5, 5)));
+    assert!(l.store.playback.track.is_none());
+}
+#[test]
+fn failed_paging_waits() {
+    let mut l = logic();
+    let c = playlist(0);
+    l.store.pages.insert(c, Load::Ready(page(620, 90)));
+    l.asked.insert(c, 0);
+    tracks(&mut l, c, 100, Err(Fault::Server));
+    l.act(Action::LoadMore(c));
+    assert!(!l.paging.contains(&c), "fragt sofort wieder");
+    l.blocked.clear();
+    l.act(Action::LoadMore(c));
+    assert!(shown(&l, c) > 0);
+}
+#[test]
+fn late_page_is_dropped() {
+    let mut l = logic();
+    let c = playlist(0);
+    l.store.pages.insert(c, Load::Ready(page(620, 100)));
+    l.asked.insert(c, 0);
+    tracks(&mut l, c, 300, Ok(page(620, 100)));
+    assert_eq!(shown(&l, c), 100);
+    tracks(&mut l, c, 100, Ok(page(620, 100)));
+    assert_eq!(shown(&l, c), 200);
+}
+#[test]
+fn old_state_is_forgotten_once_confirmed() {
+    let mut l = logic();
+    l.act(Action::PlayTracks(vec![demo::track(0).uri()]));
+    l.act(Action::Seek(90_000));
+    l.event(Event::Engine(EngineEvent::Position(Anchor { position_ms: 90_000, timestamp_ms: now_ms(), speed: 0.0 })));
+    l.event(Event::Engine(EngineEvent::Rejected("nein".into())));
+    assert_eq!(l.store.playback.position_ms(now_ms()), 90_000);
+}
+#[test]
+fn rejected_change_is_undone() {
+    let mut l = logic();
+    l.act(Action::PlayTracks(vec![demo::track(0).uri()]));
+    assert!(!l.store.playback.shuffle);
+    l.act(Action::ToggleShuffle);
+    assert!(l.store.playback.shuffle);
+    l.event(Event::Engine(EngineEvent::Rejected("nein".into())));
+    assert!(!l.store.playback.shuffle);
+}
+#[test]
+fn heart_changes_library() {
+    let mut l = logic();
+    let u = Uri::new(Kind::Album, demo::id(2, 0));
+    let has = |l: &Logic| l.store.library.ready().is_some_and(|x| x.albums.iter().any(|a| a.uri == u));
+    assert!(has(&l));
+    l.act(Action::Go(Route::Tracks(Context::Uri(u))));
+    l.act(Action::SetSaved(vec![u], false));
+    assert!(!has(&l));
+    l.act(Action::SetSaved(vec![u], true));
+    assert!(has(&l));
+}
+#[test]
+fn new_sign_in_reloads_stuck_pages() {
+    let mut l = logic();
+    let c = playlist(1);
+    l.go(Route::Tracks(c));
+    l.store.pages.insert(c, Load::Loading);
+    l.event(Event::Api(ApiEvent::SignedIn(Me { id: "x".into(), name: "x".into(), premium: None })));
+    assert!(shown(&l, c) > 0);
+}
+#[test]
+fn pairing_has_a_way_back() {
+    let mut l = logic();
+    l.act(Action::SetupPair);
+    l.event(Event::Engine(EngineEvent::Stopped { fault: Fault::SoloistCrashed, retry_in_s: None }));
+    assert_eq!(l.store.setup_fault, Some(Fault::SoloistCrashed));
+    l.act(Action::SetupChangeKey);
+    assert_eq!(l.store.setup, Some(SetupStep::Soloist { progress: None, installed: true }));
+    assert!(!l.store.setup_busy);
+}
+#[test]
+fn automatic_retry_keeps_position_and_soloist_alone() {
+    let mut l = logic();
+    let c = playlist(0);
+    l.go(Route::Tracks(c));
+    let n = shown(&l, c);
+    l.store.fault = Some(Fault::SoloistExpired);
+    l.reload();
+    assert_eq!(shown(&l, c), n);
+    assert!(l.store.setup.is_none(), "lädt ungefragt Soloist");
+}

@@ -24,13 +24,12 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         let x = l.cover.right() + style::S12;
         let w = (left_end - x - 40.0).clamp(40.0, 260.0);
         let g = widgets::galley(ui.painter(), &t.name, style::BODY_STRONG, ink(1.0), w);
-        let (name_w, cut) = (g.size().x, g.elided);
+        let name_w = g.size().x;
         let at = pos2(x, cy - 19.0);
         let r = widgets::link(ui, Id::unique("player-title"), at, &t.name, style::BODY_STRONG, 1.0, w, cx);
         if r.clicked() {
             cx.act(Action::Go(crate::library::route_of(saite_core::Uri::new(saite_core::Kind::Album, t.album.id))));
         }
-        let _ = cut;
         tracks::artists(ui, Id::unique("player-artists"), pos2(x, cy + 1.0), t, style::SMALL, style::TEXT_DIM, w, cx);
         let saved = store.saved.contains(&t.uri());
         let artist_w = widgets::galley(ui.painter(), &t.artist_line(), style::SMALL, ink(1.0), w).size().x;
@@ -51,7 +50,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         )
         .clicked()
     };
-    if btn(ui, "shuffle", -108.0, Icon::new(icon::SHUFFLE, text::SHUFFLE).on(pb.shuffle), cx) {
+    if btn(ui, "shuffle", -108.0, Icon::new(icon::SHUFFLE, text::SHUFFLE).plate().on(pb.shuffle), cx) {
         cx.act(Action::ToggleShuffle);
     }
     if btn(ui, "prev", -58.0, Icon::new(icon::SKIP_BACK, text::PREV).size(22.0), cx) {
@@ -62,13 +61,18 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
     let rep =
         if pb.repeat == Repeat::Track { (icon::REPEAT_ONCE, text::REPEAT_ONE) } else { (icon::REPEAT, text::REPEAT) };
-    if btn(ui, "repeat", 108.0, Icon::new(rep.0, rep.1).on(pb.repeat != Repeat::Off), cx) {
+    if btn(ui, "repeat", 108.0, Icon::new(rep.0, rep.1).plate().on(pb.repeat != Repeat::Off), cx) {
         cx.act(Action::CycleRepeat);
     }
     let playing = matches!(pb.status, PlayStatus::Playing | PlayStatus::Buffering);
     let label = if playing { text::PAUSE } else { text::PLAY };
-    if widgets::play_button(ui, Id::unique("player-play"), pos2(mid, cy), 44.0, playing, label, cx).clicked() {
-        cx.act(Action::TogglePlay);
+    if ready {
+        if widgets::play_button(ui, Id::unique("player-play"), pos2(mid, cy), 44.0, playing, label, cx).clicked() {
+            cx.act(Action::TogglePlay);
+        }
+    } else {
+        ui.painter().circle_filled(pos2(mid, cy), 22.0, white(style::FILL_HOVER));
+        widgets::glyph(ui.painter(), pos2(mid, cy), icon::PLAY, 20.0, true, ink(style::TEXT_DISABLED));
     }
     if ready {
         let pos = (f64::from(crate::bar_position(store, cx.view)) * duration as f64) as u64;
@@ -176,6 +180,7 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         cx.act(Action::Scrubbing(true));
     }
     if r.dragged()
+        && !cx.view.scrub_dropped
         && let Some(q) = r.interact_pointer_pos()
     {
         cx.view.scrub = Some(at(q.x));
@@ -184,6 +189,7 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         if let Some(f) = cx.view.scrub.take() {
             cx.act(Action::Seek(ms(f)));
         }
+        cx.view.scrub_dropped = false;
         cx.act(Action::Scrubbing(false));
     } else if r.clicked()
         && let Some(q) = r.interact_pointer_pos()

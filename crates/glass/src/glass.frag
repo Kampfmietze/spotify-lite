@@ -18,6 +18,7 @@ uniform vec4  u_player;      // Player-Scheibe
 uniform float u_pos;         // 0..1, Position im Titel
 uniform float u_hist[96];    // Ausschlag, neuester Wert zuerst, 60 Werte pro Sekunde
 uniform float u_glass[3];    // Durchlass je Scheibe: 0.35, große Lyrics-Scheibe 0.50
+uniform vec2  u_fade;        // von (durchsichtig) bis (deckend) in y; gleich = überall deckend
 uniform float u_thru;        // Durchsicht zum Desktop: 0 = deckend
 uniform float u_thick;       // 0..1, Soundbar bei Hover dicker (3 auf 5 Punkte)
 const vec3 INK = vec3(0.896, 0.905, 0.888);   // #F3F4F2 linear
@@ -95,5 +96,6 @@ void main() {
     for (int i = 0; i < 3; i++) if (box(p, u_panes[i], 10.0) < 0.0) g = u_glass[i];
     if (d < 0.0) g = 0.35;
     float o = 1.0 - u_thru*g;
-    color = vec4(v*o, o);
+    float t = u_fade.x == u_fade.y ? 1.0 : clamp((p.y - u_fade.x) / (u_fade.y - u_fade.x), 0.0, 1.0);
+    color = vec4(v*o, o) * t;
 }

@@ -44,7 +44,8 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         if !r.tracks.is_empty() {
             section(ui, a, pos2(x, y), text::TRACKS);
             let l = List {
-                key: Id::unique("search-tracks"),
+                // Mit Suchtext, damit eine alte Auswahl nicht auf neue Treffer zeigt
+                key: Id::unique("search-tracks").with(&store.search_query),
                 tracks: &r.tracks,
                 context: None,
                 covers: true,

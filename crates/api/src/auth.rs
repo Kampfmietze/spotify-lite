@@ -119,7 +119,7 @@ struct Tokens {
 }
 impl Tokens {
     fn access(&self) -> Access {
-        let life = Duration::from_secs(self.expires_in.unwrap_or(3600)).saturating_sub(MARGIN);
+        let life = Duration::from_secs(self.expires_in.unwrap_or(3600).min(86_400)).saturating_sub(MARGIN);
         Access { token: Secret::new(self.access_token.clone()), until: Instant::now() + life }
     }
 }

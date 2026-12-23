@@ -58,7 +58,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 ui.ctx().copy_text(text::SETUP_REDIRECT.into());
             }
             y += 36.0 + style::S16;
-            if cx.view.client_id.is_empty()
+            if !std::mem::replace(&mut cx.view.client_id_shown, true)
                 && let Some(id) = &store.settings.client_id
             {
                 cx.view.client_id = id.clone();
@@ -102,7 +102,8 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             }
         }
         SetupStep::Soloist { progress, installed } => {
-            y += widgets::paragraph(ui.painter(), pos2(x, y), text::SETUP_2_TEXT, style::BODY, 1.0, w) + style::S16;
+            let s = if *installed { text::SETUP_2_KEY } else { text::SETUP_2_TEXT };
+            y += widgets::paragraph(ui.painter(), pos2(x, y), s, style::BODY, 1.0, w) + style::S16;
             if !*installed {
                 let b =
                     widgets::button(ui, Id::unique("get-soloist"), pos2(x, y), text::DOWNLOAD_SOLOIST, true, !busy, cx);
@@ -159,16 +160,34 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         }
         SetupStep::Pair => {
             y += widgets::paragraph(ui.painter(), pos2(x, y), text::SETUP_3_TEXT, style::BODY, 1.0, w) + style::S16;
-            let s = if busy { text::SETUP_WAIT_PAIR } else { text::SETUP_PAIRED };
-            widgets::text(ui.painter(), pos2(x, y), s, style::BODY, style::TEXT_DIM, w);
-            y += 20.0 + style::S24;
-            if widgets::button(ui, Id::unique("setup-done"), pos2(x, y), text::DONE, true, !busy, cx).clicked() {
-                cx.act(Action::SetupDone);
+            if store.setup_fault.is_none() || !busy {
+                let s = if busy { text::SETUP_WAIT_PAIR } else { text::SETUP_PAIRED };
+                widgets::text(ui.painter(), pos2(x, y), s, style::BODY, style::TEXT_DIM, w);
+                y += 20.0 + style::S24;
+            }
+            let mut bx = x;
+            for (label, strong, on, a) in [
+                (text::DONE, true, !busy, Action::SetupDone),
+                (text::RETRY, false, busy, Action::SetupPair),
+                (text::CHANGE_KEY, false, true, Action::SetupChangeKey),
+            ] {
+                let b = widgets::button(ui, Id::unique(("pair", label)), pos2(bx, y), label, strong, on, cx);
+                if b.clicked() {
+                    cx.act(a);
+                }
+                bx = b.rect.right() + style::S8;
             }
             y += 32.0 + style::S16;
         }
     }
     if let Some(f) = &store.setup_fault {
-        widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::WARNING_CIRCLE), &text::fault(f));
+        y += 8.0 + widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::WARNING_CIRCLE), &text::fault(f)) + style::S16;
+    }
+    // Wer schon eingerichtet war, kommt auch ohne neue Fassung zurück zur Musik.
+    if store.settings.setup_done
+        && store.me.is_some()
+        && widgets::button(ui, Id::unique("setup-cancel"), pos2(x, y), text::CANCEL, false, true, cx).clicked()
+    {
+        cx.act(Action::SetupCancel);
     }
 }

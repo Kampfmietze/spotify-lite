@@ -69,7 +69,7 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     if r.changed() {
         cx.act(Action::SearchText(q));
     }
-    if r.gained_focus() && cx.store.route != Route::Search {
+    if r.clicked() && cx.store.route != Route::Search {
         cx.act(Action::Go(Route::Search));
     }
     if std::mem::take(&mut cx.view.focus_search) {
@@ -82,8 +82,13 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
     let typing = ui.ctx().text_edit_focused();
     let focused = ui.memory(|m| m.focused().is_some());
     let hit = |m: Modifiers, k: Key| ui.input_mut(|i| i.consume_key(m, k));
-    if hit(Modifiers::NONE, Key::Escape) {
+    // Ein offenes Menü schließt egui selbst mit Esc, dann soll sonst nichts zugehen.
+    if !cx.view.menu_was_open && hit(Modifiers::NONE, Key::Escape) {
         if cx.view.dialog.take().is_some() {
+            return;
+        }
+        if cx.view.scrub.take().is_some() {
+            cx.view.scrub_dropped = true;
             return;
         }
         if typing {
@@ -91,7 +96,8 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
         }
         cx.act(Action::Escape);
     }
-    if cx.store.setup.is_some() {
+    cx.view.menu_was_open = egui::Popup::is_any_open(ui.ctx());
+    if cx.store.setup.is_some() || cx.view.dialog.is_some() {
         return;
     }
     if hit(Modifiers::CTRL, Key::K) {
@@ -109,7 +115,7 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
             }
         }
     });
-    if typing || cx.view.dialog.is_some() {
+    if typing {
         return;
     }
     if hit(Modifiers::CTRL, Key::ArrowRight) {
@@ -137,16 +143,20 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
 pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let bottom = if l.player.is_positive() { l.player.top() - style::S24 } else { l.window.bottom() - style::S32 };
     let mut y = bottom;
-    type Line = (Option<usize>, String, Option<(String, Action)>);
+    type Line = (Option<usize>, String, Vec<(String, Action)>);
     let mut all: Vec<Line> = Vec::new();
     if let Some(f) = &cx.store.fault {
-        all.push((None, text::fault(f), Some((text::RETRY.into(), Action::Retry))));
+        all.push((None, text::fault(f), vec![(text::RETRY.into(), Action::Retry)]));
     }
     if let Some(d) = cx.store.soloist_days_left {
-        all.push((None, text::soloist_expires(d), Some((text::DOWNLOAD_SOLOIST.into(), Action::SetupInstall))));
+        let todo =
+            vec![(text::DOWNLOAD_SOLOIST.into(), Action::SetupInstall), (text::LATER.into(), Action::HideExpiry)];
+        all.push((None, text::soloist_expires(d), todo));
     }
-    all.extend(cx.store.notices.iter().enumerate().map(|(i, n)| (Some(i), n.text.clone(), n.action.clone())));
-    for (n, (index, s, action)) in all.into_iter().enumerate() {
+    all.extend(
+        cx.store.notices.iter().enumerate().map(|(i, n)| (Some(i), n.text.clone(), n.action.iter().cloned().collect())),
+    );
+    for (n, (index, s, actions)) in all.into_iter().enumerate() {
         let id = Id::unique(("notice", n));
         let r = egui::Area::new(id)
             .order(Order::Foreground)
@@ -154,15 +164,16 @@ pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             .fixed_pos(pos2(l.window.center().x, y))
             .show(ui.ctx(), |ui| {
                 widgets::apply_style(ui.ctx(), &cx.store.palette);
-                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+                let frame = egui::Frame::popup(ui.style()).shadow(egui::Shadow::NONE);
+                frame.inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
                     ui.set_max_width(560.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = style::S16;
                         ui.label(widgets::job(&s, style::BODY, ink(1.0), 400.0, 3));
-                        if let Some((label, a)) = action {
+                        for (label, a) in actions {
                             let g = widgets::galley(ui.painter(), &label, style::BODY_STRONG, ink(1.0), 200.0);
                             let (rect, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                            if widgets::link(ui, id.with("act"), rect.min, &label, style::BODY_STRONG, 1.0, 200.0, cx)
+                            if widgets::link(ui, id.with(&label), rect.min, &label, style::BODY_STRONG, 1.0, 200.0, cx)
                                 .clicked()
                             {
                                 cx.act(a);
@@ -184,7 +195,7 @@ pub fn open_dialog(cx: &mut Cx<'_>, kind: DialogKind, text: String) {
 pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let Some(mut d) = cx.view.dialog.take() else { return };
     let (title, ok) = match d.kind {
-        DialogKind::NewPlaylist => (text::NEW_PLAYLIST, text::CREATE),
+        DialogKind::NewPlaylist(_) => (text::NEW_PLAYLIST, text::CREATE),
         DialogKind::RenamePlaylist(_) | DialogKind::RenameCombo(_) => (text::RENAME, text::SAVE),
         DialogKind::DeletePlaylist(_) => (text::DELETE_PLAYLIST_ASK, text::DELETE),
         DialogKind::SaveCombo => (text::COMBO_NAME, text::SAVE),
@@ -198,7 +209,6 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         .show(ui.ctx(), |ui| {
             let r = Rect::from_min_size(l.window.center() - size / 2.0, size);
             ui.allocate_rect(r, Sense::click());
-            ui.painter().add(egui::Frame::popup(ui.style()).shadow.as_shape(r, style::POPUP_RADIUS));
             ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&cx.store.palette));
             widgets::text(ui.painter(), r.min + vec2(16.0, 14.0), title, style::PANE_TITLE, 1.0, size.x - 32.0);
             let mut submit = false;
@@ -246,7 +256,7 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
 fn finish(kind: &DialogKind, name: String, cx: &mut Cx<'_>) {
     let mut colors = cx.store.settings.colors.clone();
     match kind {
-        DialogKind::NewPlaylist => cx.act(Action::CreatePlaylist(name)),
+        DialogKind::NewPlaylist(t) => cx.act(Action::CreatePlaylist(name, t.clone())),
         DialogKind::RenamePlaylist(id) => cx.act(Action::RenamePlaylist(*id, name)),
         DialogKind::DeletePlaylist(id) => cx.act(Action::DeletePlaylist(*id)),
         DialogKind::SaveCombo => {

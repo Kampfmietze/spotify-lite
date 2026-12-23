@@ -154,11 +154,13 @@ pub struct Icon<'a> {
     pub label: &'a str,
     pub size: f32,
     pub on: bool,
+    /// Symbol ohne eigene gefüllte Form: eingeschaltet steht es dunkel auf einer Akzentfläche.
+    pub plate: bool,
     pub enabled: bool,
 }
 impl<'a> Icon<'a> {
     pub fn new(glyph: &'a str, label: &'a str) -> Self {
-        Self { glyph, label, size: 20.0, on: false, enabled: true }
+        Self { glyph, label, size: 20.0, on: false, plate: false, enabled: true }
     }
     pub fn size(mut self, s: f32) -> Self {
         self.size = s;
@@ -166,6 +168,10 @@ impl<'a> Icon<'a> {
     }
     pub fn on(mut self, on: bool) -> Self {
         self.on = on;
+        self
+    }
+    pub fn plate(mut self) -> Self {
+        self.plate = true;
         self
     }
     pub fn enabled(mut self, e: bool) -> Self {
@@ -187,8 +193,14 @@ pub fn icon_button(ui: &Ui, id: Id, rect: Rect, i: &Icon<'_>, accent: Color32) -
     if i.enabled {
         state_fill(ui, &r, rect, 6.0, false);
     }
+    let plate = i.plate && i.on && i.enabled;
+    if plate {
+        ui.painter().rect_filled(square(rect.center(), 28.0), 6.0, accent);
+    }
     let c = if !i.enabled {
         ink(style::TEXT_DISABLED)
+    } else if plate {
+        rgb(Oklab { l: 0.17, a: 0.0, b: 0.0 })
     } else if i.on {
         accent
     } else {
@@ -263,7 +275,7 @@ pub fn chip(ui: &Ui, id: Id, at: Pos2, label: &str, on: bool, cx: &Cx<'_>) -> Re
     focus_ring(ui, &r, rect, 6.0, cx.accent);
     r
 }
-/// Textlink, bei Hover unterstrichen.
+/// Textlink, bei Hover mit Fläche.
 #[allow(clippy::too_many_arguments)]
 pub fn link(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32, cx: &Cx<'_>) -> Response {
     let g = galley(ui.painter(), s, t, ink(alpha), width);
@@ -272,9 +284,7 @@ pub fn link(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32,
     let r = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     info(&r, Role::Link, true, s);
     ui.painter().galley(at, g, ink(alpha));
-    if r.hovered() {
-        ui.painter().hline(rect.x_range(), rect.bottom() - 2.0, Stroke::new(1.0, ink(alpha)));
-    }
+    state_fill(ui, &r, rect.expand2(vec2(4.0, 1.0)), 4.0, false);
     focus_ring(ui, &r, rect.expand(2.0), 4.0, cx.accent);
     if cut { r.on_hover_text(s) } else { r }
 }
@@ -330,17 +340,29 @@ pub fn slider(
     focus_ring(ui, &r, rect.expand(2.0), 6.0, cx.accent);
     (r, new.filter(|n| (n - s.value).abs() > 1e-4))
 }
-/// Rastschritte des Mausrads in diesem Bild, nach oben positiv.
+/// Rastschritte des Mausrads in diesem Bild, nach oben positiv. Feine Räder und Touchpads sammeln bis zur vollen Raste.
 pub fn wheel_steps(ui: &Ui) -> i32 {
-    ui.input(|i| {
+    let moved: f32 = ui.input(|i| {
         i.events
             .iter()
             .map(|e| match e {
-                egui::Event::MouseWheel { delta, .. } if delta.y > 0.0 => 1,
-                egui::Event::MouseWheel { delta, .. } if delta.y < 0.0 => -1,
-                _ => 0,
+                egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta, .. } => delta.y,
+                egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta, .. } => delta.y / 50.0,
+                egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Page, delta, .. } => delta.y * 3.0,
+                _ => 0.0,
             })
             .sum()
+    });
+    if moved == 0.0 {
+        return 0;
+    }
+    ui.data_mut(|d| {
+        let rest = d.get_temp_mut_or_default::<f32>(Id::unique("wheel-rest"));
+        // Richtungswechsel beginnt neu
+        *rest = if *rest * moved < 0.0 { moved } else { *rest + moved };
+        let n = rest.trunc();
+        *rest -= n;
+        n as i32
     })
 }
 
@@ -418,13 +440,40 @@ pub fn cover(ui: &Ui, rect: Rect, covers: &Covers, cx: &mut Cx<'_>) {
     }
 }
 
-/// Deckkraft einer Zeile, damit Listen auf den letzten 40 Punkten auslaufen. Am Listenanfang und -ende voll.
-pub fn edge_fade(row: Rect, view: Rect, at_top: bool, at_bottom: bool) -> f32 {
-    // 8 Punkte früher als die Zeilenmitte, damit am Rand keine angeschnittene Schrift steht
-    let y = row.center().y;
-    let top = if at_top { 1.0 } else { (y - 8.0 - view.top()) / style::FADE };
-    let bottom = if at_bottom { 1.0 } else { (view.bottom() - y - 8.0) / style::FADE };
-    top.min(bottom).clamp(0.0, 1.0)
+/// Streifen am Rand einer Rollfläche, über den sich nach dem Zeichnen wieder Glas legt.
+#[derive(Clone)]
+pub struct Fade {
+    painter: Painter,
+    at: egui::layers::ShapeIdx,
+    pub rect: Rect,
+    pub bottom: bool,
+}
+impl Fade {
+    pub fn set(&self, s: egui::Shape) {
+        self.painter.set(self.at, s);
+    }
+}
+fn fades_id() -> Id {
+    Id::unique("fades")
+}
+/// Alle Streifen dieses Bildes. `app` füllt sie mit dem Glas-Shader.
+pub fn take_fades(ctx: &egui::Context) -> Vec<Fade> {
+    ctx.data_mut(|d| d.remove_temp(fades_id())).unwrap_or_default()
+}
+/// Inhalt läuft an Ober- und Unterkante von `rect` auf `top` bzw. `bottom` Punkten aus. Nach dem Inhalt aufrufen.
+pub fn fade_edges(ui: &Ui, rect: Rect, top: f32, bottom: f32) {
+    let strips = [
+        (Rect::from_min_size(rect.min, vec2(rect.width(), top)), false, top),
+        (Rect::from_min_max(pos2(rect.left(), rect.bottom() - bottom), rect.max), true, bottom),
+    ];
+    for (r, low, h) in strips {
+        if h >= 1.0 {
+            let painter = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+            let at = painter.add(egui::Shape::Noop);
+            let f = Fade { painter, at, rect: r, bottom: low };
+            ui.data_mut(|d| d.get_temp_mut_or_default::<Vec<Fade>>(fades_id()).push(f));
+        }
+    }
 }
 
 /// Was eine Liste über ihren sichtbaren Ausschnitt wissen muss.
@@ -433,8 +482,6 @@ pub struct Area {
     /// Oberkante des Inhalts in Fensterkoordinaten, also schon verschoben.
     pub top: f32,
     pub view: Rect,
-    pub at_top: bool,
-    pub at_bottom: bool,
 }
 impl Area {
     pub fn left(&self) -> f32 {
@@ -443,9 +490,6 @@ impl Area {
     pub fn width(&self) -> f32 {
         self.view.width()
     }
-    pub fn fade(&self, r: Rect) -> f32 {
-        edge_fade(r, self.view, self.at_top, self.at_bottom)
-    }
     /// Sichtbare Zeilen einer Liste, die bei `y0` beginnt.
     pub fn rows(&self, y0: f32, h: f32, n: usize) -> std::ops::Range<usize> {
         let a = ((self.view.top() - y0) / h).floor().max(0.0) as usize;
@@ -453,8 +497,18 @@ impl Area {
         a.min(n)..b.min(n)
     }
 }
-/// Rollfläche mit bekannter Gesamthöhe. `content` zeichnet nur, was sichtbar ist.
+/// Rollfläche auf Glas mit bekannter Gesamthöhe, läuft an den Rändern aus. `content` zeichnet nur, was sichtbar ist.
 pub fn scroll<R>(ui: &mut Ui, id: Id, rect: Rect, height: f32, content: impl FnOnce(&mut Ui, Area) -> R) -> R {
+    scroll_plain(ui, id, rect, height, |ui, a| {
+        let r = content(ui, a);
+        let above = rect.top() - a.top;
+        let below = (height - rect.height()).max(0.0) - above;
+        fade_edges(ui, rect, above.clamp(0.0, style::FADE), below.clamp(0.0, style::FADE));
+        r
+    })
+}
+/// Wie `scroll`, aber ohne Auslaufen: für deckende Felder.
+pub fn scroll_plain<R>(ui: &mut Ui, id: Id, rect: Rect, height: f32, content: impl FnOnce(&mut Ui, Area) -> R) -> R {
     ui.scope_builder(UiBuilder::new().max_rect(rect).id_salt(id), |ui| {
         ui.set_clip_rect(rect.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical()
@@ -463,18 +517,15 @@ pub fn scroll<R>(ui: &mut Ui, id: Id, rect: Rect, height: f32, content: impl FnO
             .show_viewport(ui, |ui, vp| {
                 ui.set_height(height);
                 ui.set_width(rect.width());
-                let max = (height - rect.height()).max(0.0);
-                let a = Area {
-                    top: rect.top() - vp.top(),
-                    view: rect,
-                    at_top: vp.top() < 1.0,
-                    at_bottom: vp.top() > max - 1.0,
-                };
-                content(ui, a)
+                content(ui, Area { top: rect.top() - vp.top(), view: rect })
             })
             .inner
     })
     .inner
+}
+/// Untergeordnete Fläche mit eigenem Namensraum.
+pub fn scoped<R>(ui: &mut Ui, id: Id, rect: Rect, f: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope_builder(UiBuilder::new().max_rect(rect).id_salt(id), f).inner
 }
 /// Untergeordnete Fläche mit eigener Deckkraft.
 pub fn faded<R>(ui: &mut Ui, id: Id, rect: Rect, alpha: f32, f: impl FnOnce(&mut Ui) -> R) -> R {
@@ -485,13 +536,22 @@ pub fn faded<R>(ui: &mut Ui, id: Id, rect: Rect, alpha: f32, f: impl FnOnce(&mut
     .inner
 }
 
-/// Menü an der Maus (Rechtsklick).
+/// Menü an der Maus (Rechtsklick), per Tastatur mit Umschalt+F10 an der Zeile.
 pub fn context_menu(r: &Response, cx: &mut Cx<'_>, f: impl FnOnce(&mut Ui, &mut Cx<'_>)) {
-    let opened = r.secondary_clicked();
-    if opened {
+    let by_key = r.has_focus() && r.ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10));
+    let keyed = Id::unique("menu-by-key");
+    if r.secondary_clicked() || by_key {
         cx.view.menu_picks_playlist = false;
+        r.ctx.data_mut(|d| d.insert_temp(keyed, by_key));
     }
-    Popup::context_menu(r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).width(232.0).show(|ui| {
+    let mut p = Popup::context_menu(r);
+    if by_key {
+        p = p.open_memory(egui::SetOpenCommand::Bool(true));
+    }
+    if r.ctx.data(|d| d.get_temp::<bool>(keyed)).unwrap_or(false) {
+        p = p.at_position(r.rect.left_center() + vec2(48.0, 0.0));
+    }
+    p.close_behavior(PopupCloseBehavior::CloseOnClickOutside).width(232.0).show(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         ui.set_width(232.0);
         f(ui, cx);

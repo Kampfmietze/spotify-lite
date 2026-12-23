@@ -31,7 +31,7 @@ pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     };
     let foot = pane.bottom() - 44.0;
     // Auf niedrigen Fenstern wird das Cover kleiner, damit Lyrics Platz behalten.
-    let side = w.min((foot - top) * 0.48).floor();
+    let side = w.min((foot - top) * 0.5).floor();
     widgets::cover(ui, Rect::from_min_size(pos2(x, top), Vec2::splat(side)), &t.album.covers, cx);
     let mut y = top + side + style::S16;
     widgets::text_tip(ui, Id::unique("now-title"), pos2(x, y), &t.name, style::SECTION, 1.0, w - 40.0);
@@ -162,7 +162,7 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
                         ));
                         let r = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), g.size().y.max(t.line)));
                         if r.intersects(a.view) {
-                            widgets::faded(ui, Id::unique(("plain-line", i)), r, a.fade(r), |ui| {
+                            widgets::scoped(ui, Id::unique(("plain-line", i)), r, |ui| {
                                 ui.painter().galley(r.min, g, c)
                             });
                         }
@@ -171,9 +171,17 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
                 },
             );
         }
-        Load::Ready(Lyrics::Instrumental) => return quiet(ui, text::LYRICS_INSTRUMENTAL),
-        Load::Ready(_) => return quiet(ui, text::LYRICS_MISSING),
-        Load::Failed(f) => return quiet(ui, &text::fault(f)),
+        Load::Ready(Lyrics::Instrumental) => quiet(ui, text::LYRICS_INSTRUMENTAL),
+        Load::Ready(_) => quiet(ui, text::LYRICS_MISSING),
+        Load::Failed(f) => {
+            quiet(ui, &text::fault(f));
+            let at = body.min + vec2(0.0, 64.0);
+            if at.y + style::S32 < body.bottom()
+                && widgets::button(ui, Id::unique(("lyrics-retry", big)), at, text::RETRY, false, true, cx).clicked()
+            {
+                cx.act(Action::Retry);
+            }
+        }
         Load::Loading => return quiet(ui, text::LOADING),
         Load::Idle => return,
     }
@@ -256,12 +264,14 @@ fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx:
             }
             let idle = if resp.hovered() || resp.has_focus() { style::TEXT_DIM } else { style::TEXT_LYRIC_IDLE };
             let a = idle + (1.0 - idle) * on;
-            let fade = widgets::edge_fade(r, body, false, false);
             let mut p = ui.painter().clone();
-            p.multiply_opacity(a * fade);
+            p.multiply_opacity(a);
             p.galley(r.min, g, widgets::ink(1.0));
             widgets::focus_ring(ui, &resp, r.expand(4.0), 4.0, cx.accent);
         }
+        // In flachen Fenstern kürzer, sonst träfe es die aktive Zeile.
+        let h = style::FADE.min(body.height() * 0.2);
+        widgets::fade_edges(ui, body.expand2(vec2(8.0, 0.0)), h, h);
     });
     if free && act.is_some() {
         let at = pos2(body.left(), body.bottom() - 40.0);

@@ -41,7 +41,7 @@ texts! {
     SETUP_1_TEXT = "Leg im Spotify-Dashboard eine App mit „Web API“ an. Trag die Adresse unten als Redirect-URI ein und füg hier die Client ID ein.";
     SETUP_REDIRECT = "http://127.0.0.1:8898/callback"; CLIENT_ID = "Client ID"; OPEN_DASHBOARD = "Dashboard öffnen";
     SETUP_WAIT_BROWSER = "Bestätige die Anmeldung im Browser.";
-    SETUP_2_TEXT = "Den Ton spielt Spotify Soloist, ein eigenes Programm von Spotify. Erzeug einen Schlüssel auf der Soloist-Seite und füg ihn hier ein. Er bleibt auf diesem Rechner.";
+    SETUP_2_TEXT = "Den Ton spielt Spotify Soloist, ein eigenes Programm von Spotify. Saite lädt es direkt von dort."; SETUP_2_KEY = "Erzeug auf der Soloist-Seite einen Schlüssel und füg ihn hier ein. Er bleibt auf diesem Rechner."; CHANGE_KEY = "Schlüssel ändern"; LATER = "Später";
     OPEN_SOLOIST = "Soloist-Seite öffnen"; SOLOIST_KEY = "Soloist-Schlüssel"; DOWNLOAD_SOLOIST = "Soloist laden";
     SETUP_3_TEXT = "Spiel in der Spotify-App auf diesem Rechner einen Titel und wähl in der Geräteliste „Saite“. Das ist nur einmal nötig.";
     SETUP_WAIT_PAIR = "Warte auf die Kopplung."; SETUP_PAIRED = "Gekoppelt.";

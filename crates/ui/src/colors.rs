@@ -14,8 +14,10 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let store = cx.store;
     let own = store.settings.colors.mode == ColorMode::Own;
     let combos = PRESETS.len() + store.settings.colors.saved.len();
-    let cards_h = combos.div_ceil(3) as f32 * 84.0;
-    let h = if own { 100.0 + cards_h.min(252.0) + 76.0 + 104.0 + 40.0 + 92.0 } else { 256.0 };
+    // Kopf mit Titel und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
+    let head = 48.0 + 28.0 + style::S8;
+    let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 308.0 } else { 180.0 };
+    let h = head + body;
     let w = style::COLOR_PANEL_W;
     let top = l.window.top() + style::TITLEBAR_H;
     let h = h.min(l.window.bottom() - top - 8.0);
@@ -49,19 +51,21 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             if b.clicked() {
                 s.mode = ColorMode::Own;
             }
-            let y = y + 28.0 + style::S16;
-            if own {
-                own_mode(ui, r, y, &mut s, cx)
-            } else {
-                cover_mode(ui, r, y, &mut s, cx)
-            }
-            // Durchsicht gilt in beiden Modi
-            let y = r.bottom() - 44.0;
-            let on = store.settings.see_through;
-            if toggle(ui, Id::unique("see-through"), pos2(r.left() + PAD, y), w - 2.0 * PAD, text::SEE_THROUGH, on, cx)
-            {
-                cx.act(Action::SetSeeThrough(!on));
-            }
+            let view = Rect::from_min_max(pos2(r.left(), r.top() + head), r.max);
+            widgets::scroll_plain(ui, Id::unique("colors-body"), view, body, |ui, a| {
+                let y = a.top + style::S8;
+                if own {
+                    own_mode(ui, r, y, &mut s, cx)
+                } else {
+                    cover_mode(ui, r, y, &mut s, cx)
+                }
+                // Durchsicht gilt in beiden Modi
+                let at = pos2(r.left() + PAD, a.top + body - 44.0);
+                let on = store.settings.see_through;
+                if toggle(ui, Id::unique("see-through"), at, w - 2.0 * PAD, text::SEE_THROUGH, on, cx) {
+                    cx.act(Action::SetSeeThrough(!on));
+                }
+            });
             if s != store.settings.colors {
                 cx.act(Action::SetColors(s));
             }
@@ -87,7 +91,7 @@ fn toggle(ui: &Ui, id: Id, at: egui::Pos2, w: f32, label: &str, on: bool, cx: &C
     let track = Rect::from_center_size(pos2(r.right() - 18.0, r.center().y), vec2(32.0, 18.0));
     let t = ui.ctx().animate_bool_with_time(id.with("t"), on, style::T_HOVER_OUT);
     if on {
-        ui.painter().rect_filled(track, 9.0, cx.accent);
+        ui.painter().rect_filled(track, 9.0, ink(1.0));
     } else {
         ui.painter().rect_stroke(track, 9.0, Stroke::new(1.5, ink(style::TEXT_DIM)), StrokeKind::Inside);
     }
@@ -167,51 +171,48 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
         .map(|(n, c)| ((*n).to_owned(), *c, None))
         .chain(s.saved.iter().enumerate().map(|(i, x)| (x.name.clone(), x.combo, Some(i))))
         .collect();
-    let rows_h = (all.len().div_ceil(3) as f32 * 84.0).min(252.0);
-    let area = Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), rows_h));
+    let rows_h = all.len().div_ceil(3) as f32 * 84.0;
     let w = ((r.width() - 2.0 * PAD - 16.0) / 3.0).floor();
     let mut delete = None;
-    widgets::scroll(ui, Id::unique("combos"), area, all.len().div_ceil(3) as f32 * 84.0, |ui, a| {
-        for (i, (name, combo, saved)) in all.iter().enumerate() {
-            let at = pos2(a.left() + PAD + (i % 3) as f32 * (w + 8.0), a.top + (i / 3) as f32 * 84.0);
-            let card = Rect::from_min_size(at, vec2(w, 56.0));
-            let id = Id::unique(("combo", i));
-            let resp = ui.interact(card.expand2(vec2(0.0, 0.0)).with_max_y(card.bottom() + 20.0), id, Sense::click());
-            let on = s.own == *combo;
-            resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, name));
-            mini(ui, card, &combo.palette());
-            if on {
-                ui.painter().rect_stroke(card.expand(2.0), 8.0, Stroke::new(2.0, ink(1.0)), StrokeKind::Inside);
-            } else if resp.hovered() {
-                ui.painter().rect_filled(card, 6.0, white(style::FILL_HOVER));
-            }
-            widgets::focus_ring(ui, &resp, card.expand(4.0), 9.0, cx.accent);
-            let t = if on { style::Type { weight: 600.0, ..style::TINY } } else { style::TINY };
-            widgets::text(
-                ui.painter(),
-                pos2(card.left(), card.bottom() + 4.0),
-                name,
-                t,
-                if on { 1.0 } else { style::TEXT_DIM },
-                w,
-            );
-            if resp.clicked() {
-                s.own = *combo;
-            }
-            if let Some(n) = saved {
-                widgets::context_menu(&resp, cx, |ui, cx| {
-                    if widgets::menu_item(ui, text::RENAME, true, cx) {
-                        frame::open_dialog(cx, DialogKind::RenameCombo(*n), name.clone());
-                        ui.close();
-                    }
-                    if widgets::menu_item(ui, text::DELETE, true, cx) {
-                        delete = Some(*n);
-                        ui.close();
-                    }
-                });
-            }
+    for (i, (name, combo, saved)) in all.iter().enumerate() {
+        let at = pos2(r.left() + PAD + (i % 3) as f32 * (w + 8.0), y + (i / 3) as f32 * 84.0);
+        let card = Rect::from_min_size(at, vec2(w, 56.0));
+        let id = Id::unique(("combo", i));
+        let resp = ui.interact(card.expand2(vec2(0.0, 0.0)).with_max_y(card.bottom() + 20.0), id, Sense::click());
+        let on = s.own == *combo;
+        resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, name));
+        mini(ui, card, &combo.palette());
+        if on {
+            ui.painter().rect_stroke(card.expand(2.0), 8.0, Stroke::new(2.0, ink(1.0)), StrokeKind::Inside);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(card, 6.0, white(style::FILL_HOVER));
         }
-    });
+        widgets::focus_ring(ui, &resp, card.expand(4.0), 9.0, cx.accent);
+        let t = if on { style::Type { weight: 600.0, ..style::TINY } } else { style::TINY };
+        widgets::text(
+            ui.painter(),
+            pos2(card.left(), card.bottom() + 4.0),
+            name,
+            t,
+            if on { 1.0 } else { style::TEXT_DIM },
+            w,
+        );
+        if resp.clicked() {
+            s.own = *combo;
+        }
+        if let Some(n) = saved {
+            widgets::context_menu(&resp, cx, |ui, cx| {
+                if widgets::menu_item(ui, text::RENAME, true, cx) {
+                    frame::open_dialog(cx, DialogKind::RenameCombo(*n), name.clone());
+                    ui.close();
+                }
+                if widgets::menu_item(ui, text::DELETE, true, cx) {
+                    delete = Some(*n);
+                    ui.close();
+                }
+            });
+        }
+    }
     if let Some(n) = delete {
         s.saved.remove(n);
     }
