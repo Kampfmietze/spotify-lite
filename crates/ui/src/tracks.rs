@@ -1,0 +1,371 @@
+//! B4: Titellisten für Playlist, Album, Lieblingssongs und überall sonst.
+use crate::{
+    Cx, DialogKind, frame, icon,
+    widgets::{self, Area, Icon, ink, square},
+};
+use egui::{Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
+use saite_core::{Action, Context, Fault, Kind, Load, Route, Track, Uri, style, text};
+use std::{collections::BTreeSet, sync::Arc};
+
+pub struct List<'a> {
+    pub key: Id,
+    pub tracks: &'a [Arc<Track>],
+    /// Abspielen im Kontext, sonst als lose Titel.
+    pub context: Option<Context>,
+    pub covers: bool,
+    pub album: bool,
+    /// Eigene Playlist: Titel lassen sich entfernen.
+    pub playlist: Option<saite_core::Id>,
+}
+
+/// Zeichnet die sichtbaren Zeilen ab `y0`.
+pub fn rows(ui: &mut Ui, a: Area, y0: f32, l: &List<'_>, cx: &mut Cx<'_>) {
+    for i in a.rows(y0, style::ROW_H, l.tracks.len()) {
+        let r = Rect::from_min_size(pos2(a.left(), y0 + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
+        let id = l.key.with(i);
+        widgets::faded(ui, id, r, a.fade(r), |ui| row(ui, id, r, i, l, cx));
+    }
+}
+
+fn play(l: &List<'_>, i: usize, cx: &mut Cx<'_>) {
+    let t = &l.tracks[i];
+    if !t.playable {
+        return;
+    }
+    if cx.store.is_current(t.id) && (l.context.is_none() || l.context == cx.store.playback.context) {
+        cx.act(Action::TogglePlay);
+    } else if let Some(c) = l.context {
+        cx.act(Action::PlayContext(c, Some(t.uri())));
+    } else {
+        cx.act(Action::PlayTracks(l.tracks[i..].iter().filter(|t| t.playable).take(100).map(|t| t.uri()).collect()));
+    }
+}
+
+fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
+    let t = &l.tracks[i];
+    let inner = r.shrink2(vec2(style::S8, 1.0));
+    let resp = ui.interact(inner, id.with("row"), Sense::click_and_drag());
+    let current = cx.store.is_current(t.id);
+    let sel = cx.view.selection.list == Some(l.key) && cx.view.selection.rows.contains(&i);
+    resp.widget_info(|| {
+        WidgetInfo::selected(Role::Button, t.playable, sel, format!("{}, {}, {}", t.name, t.artist_line(), text::time(u64::from(t.duration_ms))))
+    });
+    let over = resp.contains_pointer();
+    widgets::state_fill(ui, &resp, inner, 6.0, sel);
+    widgets::focus_ring(ui, &resp, inner, 6.0, cx.accent);
+    let base = if t.playable { 1.0 } else { style::TEXT_DISABLED };
+    let dim = if t.playable { style::TEXT_DIM } else { style::TEXT_DISABLED };
+    let cy = r.center().y;
+
+    // Nummer, bei Hover der Play-Knopf
+    let num = square(pos2(r.left() + 32.0, cy), 32.0);
+    if over && t.playable {
+        let playing = current && cx.store.playback.playing();
+        let (g, label) = if playing { (icon::PAUSE, text::PAUSE) } else { (icon::PLAY, text::PLAY) };
+        if widgets::icon_button(ui, id.with("play"), num, &Icon::new(g, label).size(16.0), cx.accent).clicked() {
+            play(l, i, cx);
+        }
+    } else {
+        let c = if current { cx.accent } else { ink(dim) };
+        let ty = if current { style::BODY_STRONG } else { style::BODY };
+        let g = widgets::galley(ui.painter(), &(i + 1).to_string(), ty, c, 48.0);
+        ui.painter().galley(num.center() - g.size() / 2.0, g, c);
+    }
+    let mut x = r.left() + 60.0;
+    if l.covers {
+        widgets::cover(ui, square(pos2(x + 20.0, cy), 40.0), &t.album.covers, cx);
+        x += 52.0;
+    }
+    // Spalten von rechts: Dauer, Herz, Album
+    let time_r = r.right() - style::S24;
+    let g = widgets::galley(ui.painter(), &text::time(u64::from(t.duration_ms)), style::TINY, ink(dim), 60.0);
+    ui.painter().galley(pos2(time_r - g.size().x, cy - 8.0), g, ink(dim));
+    let heart = square(pos2(time_r - 64.0, cy), 32.0);
+    let saved = cx.store.saved.contains(&t.uri());
+    if saved || over || resp.has_focus() {
+        let label = if saved { text::UNLIKE } else { text::LIKE };
+        if widgets::icon_button(ui, id.with("heart"), heart, &Icon::new(icon::HEART, label).size(18.0).on(saved), cx.accent).clicked() {
+            cx.act(Action::SetSaved(vec![t.uri()], !saved));
+        }
+    }
+    let mut end = heart.left() - style::S12;
+    if l.album && r.width() >= 560.0 {
+        let w = (r.width() * 0.28).floor();
+        let ax = end - w;
+        if widgets::link(ui, id.with("album"), pos2(ax, cy - 9.0), &t.album.name, style::SMALL, dim, w, cx).clicked() {
+            cx.act(Action::Go(Route::Tracks(Context::Uri(Uri::new(Kind::Album, t.album.id)))));
+        }
+        end = ax - style::S16;
+    }
+    let w = end - x;
+    let (ty, col) = if current { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(base)) };
+    let (nr, cut) = widgets::text_col(ui.painter(), pos2(x, r.top() + 7.0), &t.name, ty, col, w);
+    if cut {
+        ui.interact(nr, id.with("tip"), Sense::hover()).on_hover_text(&*t.name);
+    }
+    artists(ui, id, pos2(x, r.top() + 27.0), t, style::SMALL, dim, w, cx);
+
+    let resp = if t.playable { resp } else { resp.on_hover_text(text::NOT_PLAYABLE) };
+    select(ui, &resp, i, l, cx);
+    if resp.double_clicked() || (resp.has_focus() && ui.input(|k| k.key_pressed(egui::Key::Enter))) {
+        play(l, i, cx);
+    }
+    if resp.drag_started() {
+        let uris = selected(l, i, cx);
+        cx.view.dragging = uris.len();
+        resp.dnd_set_drag_payload(uris);
+    }
+    track_menu(&resp, i, l, cx);
+}
+
+/// Künstlernamen, jeder für sich anklickbar.
+#[allow(clippy::too_many_arguments)]
+pub fn artists(ui: &Ui, id: Id, at: egui::Pos2, t: &Track, ty: style::Type, alpha: f32, width: f32, cx: &mut Cx<'_>) {
+    let mut x = at.x;
+    let end = at.x + width;
+    for (n, a) in t.artists.iter().enumerate() {
+        if n > 0 {
+            let (r, _) = widgets::text(ui.painter(), pos2(x, at.y), ", ", ty, alpha, end - x);
+            x = r.right();
+        }
+        if end - x < 16.0 {
+            break;
+        }
+        let r = widgets::link(ui, id.with(("artist", n)), pos2(x, at.y), &a.name, ty, alpha, end - x, cx);
+        if r.clicked() {
+            cx.act(Action::Go(Route::Artist(a.id)));
+        }
+        x = r.rect.right();
+    }
+}
+
+fn select(ui: &Ui, resp: &Response, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
+    let s = &mut cx.view.selection;
+    if s.list != Some(l.key) && (resp.clicked() || resp.secondary_clicked()) {
+        s.list = Some(l.key);
+        s.rows.clear();
+        s.anchor = i;
+    }
+    if resp.clicked() {
+        let m = ui.input(|k| k.modifiers);
+        if m.shift {
+            let (a, b) = (s.anchor.min(i), s.anchor.max(i));
+            s.rows = (a..=b).collect::<BTreeSet<_>>();
+        } else if m.command {
+            if !s.rows.remove(&i) {
+                s.rows.insert(i);
+            }
+            s.anchor = i;
+        } else {
+            s.rows = BTreeSet::from([i]);
+            s.anchor = i;
+        }
+    } else if resp.secondary_clicked() && !s.rows.contains(&i) {
+        s.rows = BTreeSet::from([i]);
+        s.anchor = i;
+    }
+}
+/// Die Auswahl, falls Zeile `i` dazugehört, sonst nur sie.
+fn selected(l: &List<'_>, i: usize, cx: &Cx<'_>) -> Vec<Uri> {
+    let s = &cx.view.selection;
+    if s.list == Some(l.key) && s.rows.contains(&i) {
+        s.rows.iter().filter_map(|n| l.tracks.get(*n)).map(|t| t.uri()).collect()
+    } else {
+        vec![l.tracks[i].uri()]
+    }
+}
+
+fn track_menu(resp: &Response, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
+    let t = &l.tracks[i];
+    widgets::context_menu(resp, cx, |ui, cx| {
+        let uris = selected(l, i, cx);
+        if cx.view.menu_picks_playlist {
+            pick_playlist(ui, &uris, cx);
+            return;
+        }
+        if uris.len() > 1 {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+            widgets::text(ui.painter(), r.min + vec2(12.0, 5.0), &text::selected(uris.len()), style::SMALL, style::TEXT_DIM, 200.0);
+        }
+        if widgets::menu_item(ui, text::PLAY, t.playable, cx) {
+            if uris.len() > 1 { cx.act(Action::PlayTracks(uris.clone())) } else { play(l, i, cx) }
+            ui.close();
+        }
+        if widgets::menu_item(ui, text::ENQUEUE, t.playable, cx) {
+            cx.act(Action::Enqueue(uris.clone()));
+            ui.close();
+        }
+        if widgets::menu_item(ui, text::ADD_TO_PLAYLIST, true, cx) {
+            cx.view.menu_picks_playlist = true;
+        }
+        let saved = cx.store.saved.contains(&t.uri());
+        if widgets::menu_item(ui, if saved { text::UNLIKE } else { text::LIKE }, true, cx) {
+            cx.act(Action::SetSaved(uris.clone(), !saved));
+            ui.close();
+        }
+        if let Some(p) = l.playlist
+            && widgets::menu_item(ui, text::REMOVE_FROM_PLAYLIST, true, cx)
+        {
+            cx.act(Action::RemoveFromPlaylist(p, uris.clone()));
+            cx.view.selection.rows.clear();
+            ui.close();
+        }
+        widgets::menu_gap(ui);
+        if widgets::menu_item(ui, text::TO_ALBUM, true, cx) {
+            cx.act(Action::Go(Route::Tracks(Context::Uri(Uri::new(Kind::Album, t.album.id)))));
+            ui.close();
+        }
+        if let Some(a) = t.artists.first()
+            && widgets::menu_item(ui, text::TO_ARTIST, true, cx)
+        {
+            cx.act(Action::Go(Route::Artist(a.id)));
+            ui.close();
+        }
+        widgets::menu_gap(ui);
+        crate::menu_links(ui, t.uri(), cx);
+    });
+}
+fn pick_playlist(ui: &mut Ui, uris: &[Uri], cx: &mut Cx<'_>) {
+    let store = cx.store;
+    if widgets::menu_item(ui, text::NEW_PLAYLIST, true, cx) {
+        frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
+        ui.close();
+    }
+    widgets::menu_gap(ui);
+    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        for p in store.library.ready().into_iter().flat_map(|l| &l.playlists).filter(|p| p.editable) {
+            ui.push_id(p.uri, |ui| {
+                if widgets::menu_item(ui, &p.name, true, cx) {
+                    cx.act(Action::AddToPlaylist(p.uri.id, uris.to_vec()));
+                    ui.close();
+                }
+            });
+        }
+    });
+}
+
+/// Fehler oder Laden, wenn eine Seite (noch) keinen Inhalt hat.
+pub fn placeholder(ui: &Ui, pane: Rect, fault: Option<&Fault>, open: Option<Uri>, cx: &mut Cx<'_>) {
+    let at = pane.min + vec2(style::S24, style::S24);
+    let Some(f) = fault else {
+        // Ruhige Flächen in der Form der späteren Seite
+        ui.painter().rect_filled(Rect::from_min_size(at, Vec2::splat(160.0)), 8.0, widgets::white(0.04));
+        ui.painter().rect_filled(Rect::from_min_size(at + vec2(184.0, 72.0), vec2(240.0, 32.0)), 4.0, widgets::white(0.04));
+        ui.interact(pane, Id::unique("loading"), Sense::hover()).widget_info(|| WidgetInfo::labeled(Role::Label, true, text::LOADING));
+        return;
+    };
+    let h = widgets::empty(ui, at, pane.width() - 48.0, Some(icon::WARNING_CIRCLE), &text::fault(f));
+    let y = at.y + h + style::S16;
+    let mut x = at.x;
+    if *f != Fault::NotAvailable {
+        let b = widgets::button(ui, Id::unique("retry"), pos2(x, y), text::RETRY, true, true, cx);
+        if b.clicked() {
+            cx.act(Action::Retry);
+        }
+        x = b.rect.right() + 8.0;
+    }
+    if let Some(u) = open
+        && widgets::button(ui, Id::unique("open-spotify"), pos2(x, y), text::OPEN_IN_SPOTIFY, *f == Fault::NotAvailable, true, cx).clicked()
+    {
+        cx.act(Action::OpenInSpotify(u));
+    }
+}
+
+const HEAD: f32 = 24.0 + 160.0 + 24.0;
+const COLUMNS: f32 = 32.0;
+
+pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
+    let store = cx.store;
+    let uri = if let Context::Uri(u) = ctx { Some(u) } else { None };
+    let p = match store.pages.get(&ctx) {
+        Some(Load::Ready(p)) => p,
+        Some(Load::Failed(f)) => return placeholder(ui, pane, Some(f), uri, cx),
+        _ => return placeholder(ui, pane, None, uri, cx),
+    };
+    let is_album = uri.is_some_and(|u| u.kind == Kind::Album);
+    let list = List {
+        key: Id::unique(("tracks", ctx)),
+        tracks: &p.tracks,
+        context: Some(ctx),
+        covers: !is_album,
+        album: !is_album,
+        playlist: uri.filter(|u| u.kind == Kind::Playlist && p.editable).map(|u| u.id),
+    };
+    let n = p.tracks.len();
+    let empty = n == 0 && p.total == 0;
+    let height = HEAD + COLUMNS + n as f32 * style::ROW_H + if empty { 120.0 } else { style::S24 };
+    widgets::scroll(ui, Id::unique(("page", ctx)), pane, height, |ui, a| {
+        let o = pos2(a.left() + style::S24, a.top + style::S24);
+        let head = Rect::from_min_size(o, vec2(a.width() - 48.0, 160.0));
+        if head.bottom() > a.view.top() {
+            let c = Rect::from_min_size(o, Vec2::splat(160.0));
+            if ctx == Context::Liked {
+                ui.painter().rect_filled(c, 8.0, widgets::white(0.09));
+                widgets::glyph(ui.painter(), c.center(), icon::HEART, 64.0, true, ink(1.0));
+            } else {
+                widgets::cover(ui, c, &p.covers, cx);
+            }
+            let x = c.right() + style::S24;
+            let w = head.right() - x;
+            let name = if ctx == Context::Liked { text::LIKED } else { &*p.name };
+            widgets::text_tip(ui, Id::unique("page-title"), pos2(x, o.y + 12.0), name, style::PAGE_TITLE, 1.0, w);
+            byline(ui, pos2(x, o.y + 62.0), p, w, cx);
+            let here = store.playback.context == Some(ctx);
+            let playing = here && store.playback.playing();
+            let label = if playing { text::PAUSE } else { text::PLAY };
+            if n > 0 && widgets::play_button(ui, Id::unique("page-play"), pos2(x + 24.0, o.y + 130.0), 48.0, playing, label, cx).clicked() {
+                cx.act(if here { Action::TogglePlay } else { Action::PlayContext(ctx, None) });
+            }
+            if let Some(u) = uri.filter(|_| is_album) {
+                let saved = store.saved.contains(&u) || crate::library::in_library(cx, u);
+                let i = Icon::new(icon::HEART, if saved { text::UNSAVE } else { text::SAVE_ITEM }).size(22.0).on(saved);
+                if widgets::icon_button(ui, Id::unique("page-heart"), square(pos2(x + 76.0, o.y + 130.0), 36.0), &i, cx.accent).clicked() {
+                    cx.act(Action::SetSaved(vec![u], !saved));
+                }
+            }
+        }
+        let y = a.top + HEAD;
+        if empty {
+            let s = if ctx == Context::Liked { text::EMPTY_LIKED } else { text::EMPTY_LIST };
+            widgets::empty(ui, pos2(o.x, y), a.width() - 48.0, None, s);
+            return;
+        }
+        let cr = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), COLUMNS));
+        widgets::faded(ui, Id::unique("columns"), cr, a.fade(cr), |ui| columns(ui, cr, &list));
+        rows(ui, a, y + COLUMNS, &list, cx);
+        // Nachladen, bevor das Ende in Sicht kommt
+        if (n as u32) < p.total && a.rows(y + COLUMNS, style::ROW_H, n).end + 20 >= n {
+            cx.act(Action::LoadMore(ctx));
+        }
+    });
+}
+fn byline(ui: &Ui, at: egui::Pos2, p: &saite_core::TrackPage, w: f32, cx: &mut Cx<'_>) {
+    let mut x = at.x;
+    if !p.by.is_empty() {
+        let r = if let Some(a) = p.by_artist {
+            let r = widgets::link(ui, Id::unique("byline"), at, &p.by, style::BODY, 1.0, w * 0.7, cx);
+            if r.clicked() {
+                cx.act(Action::Go(Route::Artist(a)));
+            }
+            r.rect
+        } else {
+            widgets::text(ui.painter(), at, &p.by, style::BODY, 1.0, w * 0.7).0
+        };
+        x = widgets::text(ui.painter(), pos2(r.right(), at.y), ", ", style::BODY, style::TEXT_DIM, 20.0).0.right();
+    }
+    let second = p.year.map_or_else(|| text::track_count(p.total), |y| y.to_string());
+    widgets::text(ui.painter(), pos2(x, at.y), &second, style::BODY, style::TEXT_DIM, at.x + w - x);
+}
+fn columns(ui: &Ui, r: Rect, l: &List<'_>) {
+    let y = r.top() + 4.0;
+    let t = |x: f32, s: &str| widgets::text(ui.painter(), pos2(x, y), s, style::TINY, style::TEXT_DIM, 200.0);
+    t(r.left() + 26.0, text::COL_NUMBER);
+    t(r.left() + 60.0, text::COL_TITLE);
+    let end = r.right() - style::S24;
+    if l.album && r.width() >= 560.0 {
+        t(end - 64.0 - 16.0 - style::S12 - (r.width() * 0.28).floor(), text::COL_ALBUM);
+    }
+    let g = widgets::galley(ui.painter(), text::COL_TIME, style::TINY, ink(style::TEXT_DIM), 80.0);
+    ui.painter().galley(pos2(end - g.size().x, y), g, ink(style::TEXT_DIM));
+}

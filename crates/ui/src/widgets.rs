@@ -1,0 +1,491 @@
+//! Bauteile (B1). Jedes sichtbare Teil wird hier selbst gezeichnet.
+use crate::Cx;
+use egui::{
+    Align2, Color32, CursorIcon, FontFamily, FontId, Galley, Id, Painter, Popup, PopupCloseBehavior, Pos2, Rect,
+    Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo,
+    epaint::text::VariationCoords,
+    pos2,
+    text::{LayoutJob, TextFormat},
+    vec2,
+};
+use saite_core::{
+    Covers, Oklab, Palette, color,
+    style::{self, Type},
+};
+use std::sync::Arc;
+
+pub const FONT_STRONG: &str = "strong";
+pub const FONT_ICON: &str = "icon";
+pub const FONT_ICON_FILL: &str = "icon-fill";
+
+pub fn rgb(c: Oklab) -> Color32 {
+    let [r, g, b] = c.to_srgb8();
+    Color32::from_rgb(r, g, b)
+}
+/// Schriftfarbe mit einer der erlaubten Textstufen.
+pub fn ink(alpha: f32) -> Color32 {
+    let [r, g, b] = color::INK;
+    Color32::from_rgb(r, g, b).gamma_multiply(alpha)
+}
+pub fn white(alpha: f32) -> Color32 {
+    Color32::WHITE.gamma_multiply(alpha)
+}
+/// Deckende Fläche für Menüs, Tooltips und Farbfeld.
+pub fn popup_fill(p: &Palette) -> Color32 {
+    rgb(Oklab { l: style::L_POPUP, ..p.base }.fit())
+}
+
+/// egui-Grundeinstellungen: nur das, was wir nicht selbst zeichnen (Tooltips, Rollbalken, Textcursor).
+pub fn apply_style(ctx: &egui::Context, p: &Palette) {
+    let fill = popup_fill(p);
+    let accent = rgb(p.accent);
+    if ctx.global_style().visuals.window_fill == fill && ctx.global_style().visuals.selection.stroke.color == accent {
+        return;
+    }
+    ctx.all_styles_mut(|s| {
+        let v = &mut s.visuals;
+        v.dark_mode = true;
+        v.window_fill = fill;
+        v.panel_fill = Color32::TRANSPARENT;
+        v.window_stroke = Stroke::NONE;
+        v.window_corner_radius = egui::CornerRadius::same(style::POPUP_RADIUS as u8);
+        v.menu_corner_radius = egui::CornerRadius::same(style::POPUP_RADIUS as u8);
+        let shadow = egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(110) };
+        v.window_shadow = shadow;
+        v.popup_shadow = shadow;
+        v.override_text_color = Some(ink(1.0));
+        v.selection.bg_fill = accent.gamma_multiply(0.35);
+        v.selection.stroke = Stroke::new(1.0, accent);
+        v.text_cursor.stroke = Stroke::new(1.5, ink(1.0));
+        for (w, a) in [(&mut v.widgets.inactive, 0.18), (&mut v.widgets.hovered, 0.30), (&mut v.widgets.active, 0.40)] {
+            w.bg_fill = white(a);
+            w.fg_stroke.color = white(a);
+        }
+        v.extreme_bg_color = Color32::TRANSPARENT;
+        s.spacing.scroll = egui::style::ScrollStyle::floating();
+        s.spacing.menu_margin = egui::Margin::same(4);
+        s.interaction.tooltip_delay = 0.45;
+        for (_, f) in s.text_styles.iter_mut() {
+            *f = FontId::proportional(style::SMALL.size);
+        }
+    });
+}
+
+/// Eine Zeile Text; was nicht passt, endet auf „…“.
+pub fn galley(p: &Painter, s: &str, t: Type, c: Color32, width: f32) -> Arc<Galley> {
+    p.layout_job(job(s, t, c, width, 1))
+}
+pub fn job(s: &str, t: Type, c: Color32, width: f32, rows: usize) -> LayoutJob {
+    let family =
+        if t.weight >= 600.0 { FontFamily::Name(FONT_STRONG.into()) } else { FontFamily::Proportional };
+    let f = TextFormat {
+        font_id: FontId::new(t.size, family),
+        line_height: Some(t.line),
+        color: c,
+        coords: VariationCoords::new([(b"wght", t.weight), (b"opsz", t.size)]),
+        ..Default::default()
+    };
+    let mut j = LayoutJob::single_section(s.to_owned(), f);
+    j.wrap.max_width = width.max(0.0);
+    j.wrap.max_rows = rows;
+    j.wrap.break_anywhere = rows == 1;
+    j
+}
+/// Zeichnet Text und liefert seine Fläche und ob er gekürzt wurde.
+pub fn text(p: &Painter, at: Pos2, s: &str, t: Type, alpha: f32, width: f32) -> (Rect, bool) {
+    text_col(p, at, s, t, ink(alpha), width)
+}
+pub fn text_col(p: &Painter, at: Pos2, s: &str, t: Type, c: Color32, width: f32) -> (Rect, bool) {
+    let g = galley(p, s, t, c, width);
+    let r = Rect::from_min_size(at, g.size());
+    let cut = g.elided;
+    p.galley(at, g, c);
+    (r, cut)
+}
+/// Umbrochener Absatz, liefert die Höhe.
+pub fn paragraph(p: &Painter, at: Pos2, s: &str, t: Type, alpha: f32, width: f32) -> f32 {
+    let c = ink(alpha);
+    let g = p.layout_job(job(s, t, c, width, usize::MAX));
+    let h = g.size().y;
+    p.galley(at, g, c);
+    h
+}
+/// Text, der beim Darüberfahren vollständig erscheint, wenn er gekürzt ist.
+pub fn text_tip(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32) -> Rect {
+    let (r, cut) = text(ui.painter(), at, s, t, alpha, width);
+    if cut {
+        ui.interact(r, id, Sense::hover()).on_hover_text(s);
+    }
+    r
+}
+
+pub fn glyph(p: &Painter, center: Pos2, icon: &str, size: f32, filled: bool, c: Color32) {
+    let family = FontFamily::Name(if filled { FONT_ICON_FILL } else { FONT_ICON }.into());
+    p.text(center, Align2::CENTER_CENTER, icon, FontId::new(size, family), c);
+}
+
+/// 0..1 mit 90 ms hinein und 160 ms hinaus.
+pub fn hover_t(ui: &Ui, id: Id, on: bool) -> f32 {
+    let t = if on { style::T_HOVER_IN } else { style::T_HOVER_OUT };
+    ui.ctx().animate_bool_with_time(id.with("hover"), on, t)
+}
+/// Grundfläche für alles Anklickbare: Hover 7 %, ausgewählt 9 %, gedrückt 12 %.
+pub fn state_fill(ui: &Ui, r: &Response, rect: Rect, radius: f32, selected: bool) {
+    let h = hover_t(ui, r.id, r.hovered());
+    let base = if selected { style::FILL_SELECTED } else { 0.0 };
+    let mut a = base.max(style::FILL_HOVER * h);
+    if r.is_pointer_button_down_on() {
+        a = style::FILL_PRESSED;
+    }
+    if a > 0.0 {
+        ui.painter().rect_filled(rect, radius, white(a));
+    }
+}
+pub fn focus_ring(ui: &Ui, r: &Response, rect: Rect, radius: f32, accent: Color32) {
+    if r.has_focus() {
+        ui.painter().rect_stroke(rect, radius, Stroke::new(2.0, accent), StrokeKind::Inside);
+    }
+}
+fn info(r: &Response, role: Role, enabled: bool, label: &str) {
+    r.widget_info(|| WidgetInfo::labeled(role, enabled, label));
+}
+
+pub struct Icon<'a> {
+    pub glyph: &'a str,
+    pub label: &'a str,
+    pub size: f32,
+    pub on: bool,
+    pub enabled: bool,
+}
+impl<'a> Icon<'a> {
+    pub fn new(glyph: &'a str, label: &'a str) -> Self {
+        Self { glyph, label, size: 20.0, on: false, enabled: true }
+    }
+    pub fn size(mut self, s: f32) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
+    }
+    pub fn enabled(mut self, e: bool) -> Self {
+        self.enabled = e;
+        self
+    }
+}
+/// Symbolknopf: eingeschaltet gefüllt und im Akzent, sonst Umriss in Schriftfarbe.
+pub fn icon_button(ui: &Ui, id: Id, rect: Rect, i: &Icon<'_>, accent: Color32) -> Response {
+    let sense = if i.enabled { Sense::click() } else { Sense::hover() };
+    let r = ui.interact(rect, id, sense);
+    r.widget_info(|| {
+        let mut w = WidgetInfo::labeled(Role::Button, i.enabled, i.label);
+        if i.on {
+            w.selected = Some(true);
+        }
+        w
+    });
+    if i.enabled {
+        state_fill(ui, &r, rect, 6.0, false);
+    }
+    let c = if !i.enabled {
+        ink(style::TEXT_DISABLED)
+    } else if i.on {
+        accent
+    } else {
+        ink(1.0)
+    };
+    glyph(ui.painter(), rect.center(), i.glyph, i.size, i.on, c);
+    focus_ring(ui, &r, rect, 6.0, accent);
+    r.on_hover_text(i.label)
+}
+pub fn square(center: Pos2, side: f32) -> Rect {
+    Rect::from_center_size(center, Vec2::splat(side))
+}
+
+/// Heller runder Play-Knopf mit dunklem Symbol.
+pub fn play_button(ui: &Ui, id: Id, center: Pos2, side: f32, playing: bool, label: &str, cx: &Cx<'_>) -> Response {
+    let rect = square(center, side);
+    let r = ui.interact(rect, id, Sense::click());
+    info(&r, Role::Button, true, label);
+    let mut fill = ink(if r.hovered() { 1.0 } else { 0.94 });
+    if r.is_pointer_button_down_on() {
+        fill = ink(0.84);
+    }
+    ui.painter().circle_filled(center, side / 2.0, fill);
+    let icon = if playing { crate::icon::PAUSE } else { crate::icon::PLAY };
+    glyph(ui.painter(), center, icon, side * 0.46, true, rgb(Oklab { l: 0.17, a: 0.0, b: 0.0 }));
+    if r.has_focus() {
+        ui.painter().circle_stroke(center, side / 2.0 + 3.0, Stroke::new(2.0, cx.accent));
+    }
+    r.on_hover_text(label)
+}
+
+/// Knopf mit Text. `strong` = hell gefüllt, die eine Hauptaktion einer Ansicht.
+pub fn button(ui: &Ui, id: Id, at: Pos2, label: &str, strong: bool, enabled: bool, cx: &Cx<'_>) -> Response {
+    let dark = rgb(Oklab { l: 0.17, a: 0.0, b: 0.0 });
+    let c = match (enabled, strong) {
+        (false, _) => ink(style::TEXT_DISABLED),
+        (true, true) => dark,
+        (true, false) => ink(1.0),
+    };
+    let g = galley(ui.painter(), label, style::BODY, c, 400.0);
+    let rect = Rect::from_min_size(at, vec2(g.size().x + 2.0 * style::S16, style::S32));
+    let r = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    info(&r, Role::Button, enabled, label);
+    if strong && enabled {
+        let a = if r.is_pointer_button_down_on() { 0.84 } else if r.hovered() { 1.0 } else { 0.94 };
+        ui.painter().rect_filled(rect, 6.0, ink(a));
+    } else {
+        ui.painter().rect_filled(rect, 6.0, white(style::FILL_HOVER));
+        if enabled {
+            state_fill(ui, &r, rect, 6.0, false);
+        }
+    }
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, c);
+    focus_ring(ui, &r, rect.expand(2.0), 8.0, cx.accent);
+    r
+}
+/// Umschalter als reiner Text mit Fläche, etwa „Playlists“, „Vom Cover“.
+pub fn chip(ui: &Ui, id: Id, at: Pos2, label: &str, on: bool, cx: &Cx<'_>) -> Response {
+    let t = if on { style::Type { weight: 600.0, ..style::SMALL } } else { style::SMALL };
+    let g = galley(ui.painter(), label, t, ink(if on { 1.0 } else { style::TEXT_DIM }), 300.0);
+    let rect = Rect::from_min_size(at, vec2(g.size().x + style::S16, 28.0));
+    let r = ui.interact(rect, id, Sense::click());
+    r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, label));
+    state_fill(ui, &r, rect, 6.0, on);
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, ink(1.0));
+    focus_ring(ui, &r, rect, 6.0, cx.accent);
+    r
+}
+/// Textlink, bei Hover unterstrichen.
+pub fn link(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32, cx: &Cx<'_>) -> Response {
+    let g = galley(ui.painter(), s, t, ink(alpha), width);
+    let rect = Rect::from_min_size(at, g.size());
+    let cut = g.elided;
+    let r = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    info(&r, Role::Link, true, s);
+    ui.painter().galley(at, g, ink(alpha));
+    if r.hovered() {
+        ui.painter().hline(rect.x_range(), rect.bottom() - 2.0, Stroke::new(1.0, ink(alpha)));
+    }
+    focus_ring(ui, &r, rect.expand(2.0), 4.0, cx.accent);
+    if cut { r.on_hover_text(s) } else { r }
+}
+
+/// Regler mit Griff wie der Abspielkopf. Liefert den neuen Wert 0..1.
+pub struct Slider<'a> {
+    pub label: &'a str,
+    pub value: f32,
+    /// Schritt für Pfeiltasten und Mausrad
+    pub step: f32,
+    /// Wert für den Screenreader
+    pub spoken: f64,
+}
+pub fn slider(
+    ui: &Ui,
+    id: Id,
+    rect: Rect,
+    s: &Slider<'_>,
+    cx: &Cx<'_>,
+    track: impl FnOnce(&Painter, Rect, f32),
+) -> (Response, Option<f32>) {
+    let r = ui.interact(rect, id, Sense::click_and_drag());
+    r.widget_info(|| WidgetInfo::slider(true, s.spoken, s.label));
+    let bar = Rect::from_center_size(rect.center(), vec2(rect.width() - 4.0, 4.0));
+    let mut new = None;
+    if let Some(p) = r.interact_pointer_pos().filter(|_| r.is_pointer_button_down_on() || r.dragged() || r.clicked()) {
+        new = Some(((p.x - bar.left()) / bar.width()).clamp(0.0, 1.0));
+    }
+    if r.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() });
+        });
+        let d = ui.input(|i| {
+            f32::from(i.num_presses(egui::Key::ArrowRight) as i16) - f32::from(i.num_presses(egui::Key::ArrowLeft) as i16)
+        });
+        if d != 0.0 {
+            new = Some((s.value + d * s.step).clamp(0.0, 1.0));
+        }
+    }
+    if r.hovered() {
+        let w = wheel_steps(ui);
+        if w != 0 {
+            new = Some((s.value + w as f32 * s.step).clamp(0.0, 1.0));
+        }
+    }
+    let v = new.unwrap_or(s.value);
+    track(ui.painter(), bar, v);
+    let x = bar.left() + bar.width() * v;
+    let head = Rect::from_center_size(pos2(x, bar.center().y), vec2(3.0, 14.0));
+    ui.painter().rect_filled(head.expand(1.0), 2.5, Color32::from_black_alpha(90));
+    ui.painter().rect_filled(head, 1.5, ink(1.0));
+    focus_ring(ui, &r, rect.expand(2.0), 6.0, cx.accent);
+    (r, new.filter(|n| (n - s.value).abs() > 1e-4))
+}
+/// Rastschritte des Mausrads in diesem Bild, nach oben positiv.
+pub fn wheel_steps(ui: &Ui) -> i32 {
+    ui.input(|i| {
+        i.events
+            .iter()
+            .map(|e| match e {
+                egui::Event::MouseWheel { delta, .. } if delta.y > 0.0 => 1,
+                egui::Event::MouseWheel { delta, .. } if delta.y < 0.0 => -1,
+                _ => 0,
+            })
+            .sum()
+    })
+}
+
+/// Eingabefeld auf dunkler Fläche.
+pub fn field(ui: &mut Ui, id: Id, rect: Rect, value: &mut String, hint: &str, icon: Option<&str>, secret: bool, cx: &Cx<'_>) -> Response {
+    ui.painter().rect_filled(rect, 6.0, Color32::BLACK.gamma_multiply(style::FILL_INPUT));
+    let mut inner = rect.shrink2(vec2(style::S12, 0.0));
+    if let Some(g) = icon {
+        glyph(ui.painter(), pos2(rect.left() + 18.0, rect.center().y), g, 16.0, false, ink(style::TEXT_DIM));
+        inner.min.x += 22.0;
+    }
+    // Den Hinweis zeichnen wir selbst: egui würde ihn sonst in seiner eigenen Grauabstufung setzen.
+    if value.is_empty() {
+        let h = style::BODY.line;
+        text(ui.painter(), pos2(inner.left(), rect.center().y - h / 2.0), hint, style::BODY, style::TEXT_DIM, inner.width());
+    }
+    let edit = egui::TextEdit::singleline(value)
+        .id(id)
+        .frame(egui::Frame::NONE)
+        .margin(egui::Margin::ZERO)
+        .password(secret)
+        .font(FontId::proportional(style::BODY.size))
+        .text_color(ink(1.0))
+        .align(egui::Align2::LEFT_CENTER)
+        .desired_width(inner.width());
+    let r = ui.put(inner, edit);
+    r.widget_info(|| {
+        let mut w = WidgetInfo::labeled(Role::TextInput, true, hint);
+        if !secret {
+            w.current_text_value = Some(value.clone());
+        }
+        w
+    });
+    focus_ring(ui, &r, rect, 6.0, cx.accent);
+    r
+}
+
+/// Cover: nie beschnitten, nie überdeckt. Ohne Bild eine ruhige Fläche.
+pub fn cover(ui: &Ui, rect: Rect, covers: &Covers, cx: &mut Cx<'_>) {
+    let radius = if rect.width() >= 100.0 { style::COVER_RADIUS_BIG } else { style::COVER_RADIUS };
+    let ppp = ui.pixels_per_point();
+    let px = (rect.width() * ppp).round() as u16;
+    let img = covers.best(u32::from(px)).and_then(|u| cx.covers.get(u, px));
+    if let Some((tex, size)) = img {
+        let k = (rect.width() / size.x).min(rect.height() / size.y);
+        let r = Rect::from_center_size(rect.center(), size * k);
+        egui::Image::new((tex, r.size())).corner_radius(radius).paint_at(ui, r);
+    } else {
+        ui.painter().rect_filled(rect, radius, white(0.05));
+        glyph(ui.painter(), rect.center(), crate::icon::MUSIC_NOTES, (rect.width() * 0.36).min(48.0), false, ink(style::TEXT_DISABLED));
+    }
+}
+
+/// Deckkraft einer Zeile, damit Listen auf den letzten 40 Punkten auslaufen. Am Listenanfang und -ende voll.
+pub fn edge_fade(row: Rect, view: Rect, at_top: bool, at_bottom: bool) -> f32 {
+    let y = row.center().y;
+    let top = if at_top { 1.0 } else { (y - view.top()) / style::FADE };
+    let bottom = if at_bottom { 1.0 } else { (view.bottom() - y) / style::FADE };
+    top.min(bottom).clamp(0.0, 1.0)
+}
+
+/// Was eine Liste über ihren sichtbaren Ausschnitt wissen muss.
+#[derive(Clone, Copy)]
+pub struct Area {
+    /// Oberkante des Inhalts in Fensterkoordinaten, also schon verschoben.
+    pub top: f32,
+    pub view: Rect,
+    pub at_top: bool,
+    pub at_bottom: bool,
+}
+impl Area {
+    pub fn left(&self) -> f32 {
+        self.view.left()
+    }
+    pub fn width(&self) -> f32 {
+        self.view.width()
+    }
+    pub fn fade(&self, r: Rect) -> f32 {
+        edge_fade(r, self.view, self.at_top, self.at_bottom)
+    }
+    /// Sichtbare Zeilen einer Liste, die bei `y0` beginnt.
+    pub fn rows(&self, y0: f32, h: f32, n: usize) -> std::ops::Range<usize> {
+        let a = ((self.view.top() - y0) / h).floor().max(0.0) as usize;
+        let b = ((self.view.bottom() - y0) / h).ceil().max(0.0) as usize;
+        a.min(n)..b.min(n)
+    }
+}
+/// Rollfläche mit bekannter Gesamthöhe. `content` zeichnet nur, was sichtbar ist.
+pub fn scroll<R>(ui: &mut Ui, id: Id, rect: Rect, height: f32, content: impl FnOnce(&mut Ui, Area) -> R) -> R {
+    ui.scope_builder(UiBuilder::new().max_rect(rect).id_salt(id), |ui| {
+        ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+        egui::ScrollArea::vertical()
+            .id_salt(id)
+            .auto_shrink([false, false])
+            .show_viewport(ui, |ui, vp| {
+                ui.set_height(height);
+                ui.set_width(rect.width());
+                let max = (height - rect.height()).max(0.0);
+                let a = Area { top: rect.top() - vp.top(), view: rect, at_top: vp.top() < 1.0, at_bottom: vp.top() > max - 1.0 };
+                content(ui, a)
+            })
+            .inner
+    })
+    .inner
+}
+/// Untergeordnete Fläche mit eigener Deckkraft.
+pub fn faded<R>(ui: &mut Ui, id: Id, rect: Rect, alpha: f32, f: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope_builder(UiBuilder::new().max_rect(rect).id_salt(id), |ui| {
+        ui.multiply_opacity(alpha);
+        f(ui)
+    })
+    .inner
+}
+
+/// Menü an der Maus (Rechtsklick).
+pub fn context_menu(r: &Response, cx: &mut Cx<'_>, f: impl FnOnce(&mut Ui, &mut Cx<'_>)) {
+    let opened = r.secondary_clicked();
+    if opened {
+        cx.view.menu_picks_playlist = false;
+    }
+    Popup::context_menu(r)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+        .width(232.0)
+        .show(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.set_width(232.0);
+            f(ui, cx);
+        });
+}
+pub fn menu_item(ui: &mut Ui, label: &str, enabled: bool, cx: &Cx<'_>) -> bool {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::S32), Sense::hover());
+    let r = ui.interact(rect, ui.scope_id().with(("menu", label)), if enabled { Sense::click() } else { Sense::hover() });
+    info(&r, Role::Button, enabled, label);
+    if enabled {
+        state_fill(ui, &r, rect, 4.0, false);
+    }
+    let a = if enabled { 1.0 } else { style::TEXT_DISABLED };
+    text(ui.painter(), pos2(rect.left() + style::S12, rect.top() + 6.0), label, style::BODY, a, rect.width() - style::S24);
+    focus_ring(ui, &r, rect, 4.0, cx.accent);
+    r.clicked()
+}
+pub fn menu_gap(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::S8), Sense::hover());
+    ui.painter().hline(r.shrink2(vec2(style::S12, 0.0)).x_range(), r.center().y, Stroke::new(1.0, white(0.08)));
+}
+
+/// Leerer oder fehlerhafter Zustand: Symbol, klarer Text, wenn möglich nächster Schritt.
+pub fn empty(ui: &Ui, at: Pos2, width: f32, icon: Option<&str>, s: &str) -> f32 {
+    let mut y = at.y;
+    if let Some(i) = icon {
+        glyph(ui.painter(), pos2(at.x + 12.0, y + 12.0), i, 24.0, false, ink(style::TEXT_DIM));
+        y += style::S32;
+    }
+    y + paragraph(ui.painter(), pos2(at.x, y), s, style::BODY, style::TEXT_DIM, width.min(420.0)) - at.y
+}

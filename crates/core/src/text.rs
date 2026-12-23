@@ -29,6 +29,8 @@ texts! {
     QUEUE_NOTE = "Spotify erlaubt hier nur Anzeigen und Hinzufügen.";
     NO_DEVICES = "Kein Gerät gefunden. Öffne Spotify auf dem Gerät, dann erscheint es hier."; THIS_DEVICE = "Dieser Rechner"; REFRESH = "Aktualisieren";
     LOADING = "Lädt"; LOAD_MORE = "Mehr laden";
+    SAVE_ITEM = "In Bibliothek speichern"; UNSAVE = "Aus Bibliothek entfernen"; NOT_PLAYABLE = "Diesen Titel gibt es bei Spotify gerade nicht.";
+    SPOTIFY_CREDIT = "Musik und Cover von Spotify"; PLAYING_ON = "Spielt auf einem anderen Gerät";
     LYRICS_MISSING = "Für diesen Titel gibt es bei LRCLIB keinen Text."; LYRICS_INSTRUMENTAL = "Dieser Titel ist instrumental."; LYRICS_SOURCE = "Quelle: LRCLIB";
     LYRICS_FOLLOW = "Zur aktuellen Zeile"; LYRICS_BIG = "Lyrics groß zeigen";
     COLORS_COVER = "Vom Cover"; COLORS_OWN = "Eigene"; INTENSITY = "Intensität"; HUE = "Farbton"; SATURATION = "Sättigung";
@@ -76,6 +78,12 @@ pub fn soloist_expires(days: u32) -> String {
         1 => "Soloist läuft morgen ab. Lade die neue Version.".into(),
         d => format!("Soloist läuft in {d} Tagen ab. Lade die neue Version."),
     }
+}
+pub fn percent(v: u8) -> String {
+    format!("{v} %")
+}
+pub fn no_results(q: &str) -> String {
+    format!("Nichts gefunden für „{}“. Prüf die Schreibweise oder such nach weniger Wörtern.", q.trim())
 }
 pub fn track_count(n: u32) -> String {
     format!("{n} Titel")

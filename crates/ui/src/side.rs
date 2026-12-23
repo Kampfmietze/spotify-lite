@@ -1,0 +1,124 @@
+//! B9: rechte Scheibe mit „Läuft gerade“, Warteschlange und Geräten.
+use crate::{
+    Cx, icon, now,
+    widgets::{self, Icon, ink, square},
+};
+use egui::{Id, Rect, Role, Sense, Ui, WidgetInfo, pos2, vec2};
+use saite_core::{Action, Load, Side, Track, style, text};
+use std::sync::Arc;
+
+pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
+    let store = cx.store;
+    let title = match store.side {
+        Side::Now => text::NOW,
+        Side::Queue => text::QUEUE,
+        Side::Devices => text::DEVICES,
+    };
+    widgets::text(ui.painter(), pane.min + vec2(16.0, 16.0), title, style::PANE_TITLE, 1.0, 220.0);
+    let closable = store.side != Side::Now || store.side_open;
+    if closable {
+        let r = square(pos2(pane.right() - 28.0, pane.top() + 28.0), 32.0);
+        if widgets::icon_button(ui, Id::unique("side-close"), r, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent).clicked() {
+            cx.act(Action::CloseSide);
+        }
+    }
+    let top = pane.top() + 52.0;
+    match store.side {
+        Side::Now => now::now(ui, pane, top, cx),
+        Side::Queue => queue(ui, pane, top, cx),
+        Side::Devices => devices(ui, pane, top, cx),
+    }
+}
+
+fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, current: bool, cx: &mut Cx<'_>) {
+    let inner = r.shrink2(vec2(8.0, 1.0));
+    let resp = ui.interact(inner, id, Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}, {}", t.name, t.artist_line())));
+    widgets::state_fill(ui, &resp, inner, 6.0, false);
+    widgets::focus_ring(ui, &resp, inner, 6.0, cx.accent);
+    widgets::cover(ui, square(pos2(r.left() + 36.0, r.center().y), 40.0), &t.album.covers, cx);
+    let x = r.left() + 68.0;
+    let w = inner.right() - x - 8.0;
+    let (ty, c) = if current { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(1.0)) };
+    widgets::text_col(ui.painter(), pos2(x, r.top() + 7.0), &t.name, ty, c, w);
+    widgets::text(ui.painter(), pos2(x, r.top() + 27.0), &t.artist_line(), style::SMALL, style::TEXT_DIM, w);
+    if resp.double_clicked() {
+        cx.act(if current { Action::TogglePlay } else { Action::PlayTracks(vec![t.uri()]) });
+    }
+    widgets::context_menu(&resp, cx, |ui, cx| {
+        if widgets::menu_item(ui, text::ENQUEUE, true, cx) {
+            cx.act(Action::Enqueue(vec![t.uri()]));
+            ui.close();
+        }
+        widgets::menu_gap(ui);
+        crate::menu_links(ui, t.uri(), cx);
+    });
+}
+
+fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
+    let store = cx.store;
+    let x = pane.left() + 16.0;
+    let w = pane.width() - 32.0;
+    let foot = pane.bottom() - 48.0;
+    let mut y = top;
+    if let Some(t) = &store.playback.track {
+        small_row(ui, Id::unique("queue-now"), Rect::from_min_size(pos2(pane.left(), y), vec2(pane.width(), style::ROW_H)), t, true, cx);
+        y += style::ROW_H + style::S8;
+    }
+    if store.queue.is_empty() {
+        widgets::empty(ui, pos2(x, y + 8.0), w, None, text::EMPTY_QUEUE);
+    } else {
+        let list = Rect::from_min_max(pos2(pane.left(), y), pos2(pane.right(), foot));
+        let q: &[Arc<Track>] = &store.queue;
+        widgets::scroll(ui, Id::unique("queue"), list, q.len() as f32 * style::ROW_H, |ui, a| {
+            for i in a.rows(a.top, style::ROW_H, q.len()) {
+                let r = Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
+                let id = Id::unique(("queue", i));
+                widgets::faded(ui, id, r, a.fade(r), |ui| small_row(ui, id.with("row"), r, &q[i], false, cx));
+            }
+        });
+    }
+    widgets::paragraph(ui.painter(), pos2(x, foot + 6.0), text::QUEUE_NOTE, style::TINY, style::TEXT_DIM, w);
+}
+
+fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
+    let store = cx.store;
+    let x = pane.left() + 16.0;
+    let w = pane.width() - 32.0;
+    let mut y = top;
+    match &store.devices {
+        Load::Ready(d) if !d.is_empty() => {
+            for (i, d) in d.iter().enumerate() {
+                let here = &*d.name == text::APP;
+                let r = Rect::from_min_size(pos2(pane.left() + 8.0, y), vec2(pane.width() - 16.0, style::ROW_H));
+                let resp = ui.interact(r.shrink2(vec2(0.0, 1.0)), Id::unique(("device", i)), Sense::click());
+                resp.widget_info(|| WidgetInfo::selected(Role::Button, true, d.active, &*d.name));
+                widgets::state_fill(ui, &resp, resp.rect, 6.0, d.active);
+                widgets::focus_ring(ui, &resp, resp.rect, 6.0, cx.accent);
+                let g = match &*d.kind {
+                    "smartphone" | "tablet" => icon::DEVICE_MOBILE,
+                    "computer" => icon::DESKTOP,
+                    _ => icon::SPEAKER_HIGH,
+                };
+                let (ty, c) = if d.active { (style::BODY_STRONG, cx.accent) } else { (style::BODY, ink(1.0)) };
+                widgets::glyph(ui.painter(), pos2(r.left() + 24.0, r.center().y), g, 20.0, d.active, c);
+                let ty_y = if here { r.top() + 7.0 } else { r.center().y - 10.0 };
+                widgets::text_col(ui.painter(), pos2(r.left() + 52.0, ty_y), &d.name, ty, c, w - 52.0);
+                if here {
+                    widgets::text(ui.painter(), pos2(r.left() + 52.0, r.top() + 27.0), text::THIS_DEVICE, style::SMALL, style::TEXT_DIM, w - 52.0);
+                }
+                if resp.clicked() && !d.active {
+                    cx.act(Action::SelectDevice(d.id.clone()));
+                }
+                y += style::ROW_H;
+            }
+        }
+        Load::Failed(f) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::WARNING_CIRCLE), &text::fault(f)),
+        Load::Loading | Load::Idle => y += widgets::empty(ui, pos2(x, y + 8.0), w, None, text::LOADING),
+        Load::Ready(_) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::DEVICES), text::NO_DEVICES),
+    }
+    if widgets::button(ui, Id::unique("devices-refresh"), pos2(x, y + 24.0), text::REFRESH, false, true, cx).clicked() {
+        cx.act(Action::ShowSide(Side::Devices));
+    }
+}
+
