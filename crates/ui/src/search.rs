@@ -24,7 +24,13 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         }
     };
     if r.tracks.is_empty() && r.artists.is_empty() && r.albums.is_empty() && r.playlists.is_empty() {
-        widgets::empty(ui, at, pane.width() - 48.0, Some(icon::MAGNIFYING_GLASS), &text::no_results(&store.search_query));
+        widgets::empty(
+            ui,
+            at,
+            pane.width() - 48.0,
+            Some(icon::MAGNIFYING_GLASS),
+            &text::no_results(&store.search_query),
+        );
         return;
     }
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 128.0);
@@ -37,7 +43,14 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         let mut y = a.top + style::S24;
         if !r.tracks.is_empty() {
             section(ui, a, pos2(x, y), text::TRACKS);
-            let l = List { key: Id::unique("search-tracks"), tracks: &r.tracks, context: None, covers: true, album: true, playlist: None };
+            let l = List {
+                key: Id::unique("search-tracks"),
+                tracks: &r.tracks,
+                context: None,
+                covers: true,
+                album: true,
+                playlist: None,
+            };
             tracks::rows(ui, a, y + SECTION, &l, cx);
             y += tracks_h;
         }
@@ -48,7 +61,9 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 y += group_h(items.len());
             }
         }
-        if r.more && widgets::button(ui, Id::unique("search-more"), pos2(x, y), text::LOAD_MORE, false, true, cx).clicked() {
+        if r.more
+            && widgets::button(ui, Id::unique("search-more"), pos2(x, y), text::LOAD_MORE, false, true, cx).clicked()
+        {
             cx.act(Action::SearchMore);
         }
     });

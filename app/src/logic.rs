@@ -2,11 +2,16 @@
 use crate::{backend::Backend, demo, install};
 use egui::ViewportCommand;
 use saite_core::*;
-use std::{sync::Arc, time::Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// So viele Seiten bleiben im Speicher.
 const PAGES_KEPT: usize = 6;
-const PLAYLIST_PAGE: usize = 50;
+/// Mehr Titel auf einmal nimmt Spotify beim Abspielen nicht an.
+const LIKED_MAX: usize = 500;
 
 pub struct Logic {
     pub store: Store,
@@ -21,7 +26,14 @@ pub struct Logic {
     save_due: Option<Instant>,
     volume_due: Option<Instant>,
     /// Bis wohin eine Seite schon angefordert ist.
-    asked: std::collections::HashMap<Context, u32>,
+    asked: HashMap<Context, u32>,
+    /// Hier ist gerade eine weitere Seite unterwegs.
+    paging: HashSet<Context>,
+    /// Kontext, den Soloist nicht kennt, weil wir lose Titel daraus spielen (Lieblingssongs).
+    loose: Option<Context>,
+    play_when_loaded: bool,
+    /// Nach „Spotify bremst“ von selbst neu versuchen.
+    retry_due: Option<Instant>,
     order: Vec<Context>,
     /// Neue Titel mit asiatischer Schrift oder Emojis gesehen?
     pub wants_wide_fonts: bool,
@@ -41,7 +53,11 @@ impl Logic {
             search_due: None,
             save_due: None,
             volume_due: None,
-            asked: Default::default(),
+            asked: HashMap::new(),
+            paging: HashSet::new(),
+            loose: None,
+            play_when_loaded: false,
+            retry_due: None,
             order: Vec::new(),
             wants_wide_fonts: false,
             colors_by_hand: false,
@@ -117,12 +133,15 @@ impl Logic {
         if due(&mut self.volume_due) {
             self.engine(EngineCmd::Volume(self.store.playback.volume));
         }
+        if due(&mut self.retry_due) {
+            self.retry();
+        }
         if due(&mut self.save_due) && !self.store.demo {
             let _ = self.store.settings.save();
         }
         let ms = now_ms();
         self.store.notices.retain(|n| n.until_ms.is_none_or(|u| u > ms));
-        let mut next = [self.search_due, self.volume_due, self.save_due]
+        let mut next = [self.search_due, self.volume_due, self.save_due, self.retry_due]
             .iter()
             .flatten()
             .map(|d| d.saturating_duration_since(now).as_secs_f32())
@@ -133,7 +152,7 @@ impl Logic {
         (next < f32::MAX).then_some(next.max(0.02))
     }
     fn save_soon(&mut self) {
-        self.save_due = Some(Instant::now() + std::time::Duration::from_millis(400));
+        self.save_due = Some(Instant::now() + Duration::from_millis(400));
     }
     /// Beim Beenden, damit nichts Aufgeschobenes verloren geht.
     pub fn flush(&mut self) {
@@ -194,7 +213,8 @@ impl Logic {
         f(&mut self.store.playback);
     }
     fn set_anchor(&mut self, pos: u64, playing: bool) {
-        self.store.playback.anchor = Anchor { position_ms: pos, timestamp_ms: now_ms(), speed: f32::from(u8::from(playing)) };
+        self.store.playback.anchor =
+            Anchor { position_ms: pos, timestamp_ms: now_ms(), speed: f32::from(u8::from(playing)) };
     }
     fn set_playing(&mut self, on: bool) {
         let pos = self.store.playback.position_ms(now_ms());
@@ -245,10 +265,14 @@ impl Logic {
         }
     }
     fn look(&mut self, t: &Track) {
-        self.wants_wide_fonts = self.wants_wide_fonts || crate::fonts::needs_wide(&t.name) || t.artists.iter().any(|a| crate::fonts::needs_wide(&a.name)) || crate::fonts::needs_wide(&t.album.name);
+        self.wants_wide_fonts = self.wants_wide_fonts
+            || crate::fonts::needs_wide(&t.name)
+            || t.artists.iter().any(|a| crate::fonts::needs_wide(&a.name))
+            || crate::fonts::needs_wide(&t.album.name);
     }
     fn look_items(&mut self, i: &[Item]) {
-        self.wants_wide_fonts = self.wants_wide_fonts || i.iter().any(|i| crate::fonts::needs_wide(&i.name) || crate::fonts::needs_wide(&i.sub));
+        self.wants_wide_fonts = self.wants_wide_fonts
+            || i.iter().any(|i| crate::fonts::needs_wide(&i.name) || crate::fonts::needs_wide(&i.sub));
     }
 
     fn known_track(&self, u: Uri) -> Option<Arc<Track>> {
@@ -301,7 +325,7 @@ impl Logic {
                 if self.store.search.ready().is_none() {
                     self.store.search = Load::Loading;
                 }
-                self.search_due = Some(Instant::now() + std::time::Duration::from_millis(280));
+                self.search_due = Some(Instant::now() + Duration::from_millis(280));
             }
             Action::SearchMore => {
                 let offset = self.store.search.ready().map_or(0, |r| {
@@ -310,34 +334,55 @@ impl Logic {
                 self.api(ApiCmd::Search { query: self.store.search_query.trim().into(), offset: offset as u32 });
             }
             Action::LoadMore(c) => {
-                if let Some(Load::Ready(_)) = self.store.pages.get(&c) {
-                    let last = self.asked.get(&c).copied().unwrap_or(0);
+                if let Some(Load::Ready(p)) = self.store.pages.get(&c) {
                     // Erst weiter, wenn die vorige Seite angekommen ist.
-                    if last == u32::MAX {
-                        return;
+                    let Some(last) = self.asked.get(&c).copied().filter(|_| !self.paging.contains(&c)) else { return };
+                    if let Some(next) = saite_api::next_offset(c, last, p.total) {
+                        self.paging.insert(c);
+                        self.api(ApiCmd::Tracks { of: c, offset: next });
                     }
-                    let next = last + PLAYLIST_PAGE as u32;
-                    self.asked.insert(c, u32::MAX);
-                    self.api(ApiCmd::Tracks { of: c, offset: next });
                 }
             }
             Action::Retry => self.retry(),
             Action::PlayContext(c, t) => {
                 let page = self.store.pages.get(&c).and_then(Load::ready);
-                let first = t.and_then(|u| self.known_track(u)).or_else(|| page.and_then(|p| p.tracks.iter().find(|t| t.playable).cloned()));
+                let first = t
+                    .and_then(|u| self.known_track(u))
+                    .or_else(|| page.and_then(|p| p.tracks.iter().find(|t| t.playable).cloned()));
                 match first {
                     Some(f) => self.show_track(f, Some(c)),
                     None if demo => {
                         self.api(ApiCmd::Tracks { of: c, offset: 0 });
-                        if let Some(f) = self.store.pages.get(&c).and_then(Load::ready).and_then(|p| p.tracks.first().cloned()) {
+                        if let Some(f) =
+                            self.store.pages.get(&c).and_then(Load::ready).and_then(|p| p.tracks.first().cloned())
+                        {
                             self.show_track(f, Some(c));
                         }
                     }
                     None => {}
                 }
-                self.api(ApiCmd::PlayContext { of: c, track: t, device: text::APP.into() });
+                self.loose = None;
+                if c == Context::Liked && !demo {
+                    // Soloist kann den Kontext der Lieblingssongs nicht laden, deshalb eine Titelliste.
+                    let list: Vec<Uri> = self.store.pages.get(&c).and_then(Load::ready).map_or_else(Vec::new, |p| {
+                        let from = t.and_then(|u| p.tracks.iter().position(|x| x.id == u.id)).unwrap_or(0);
+                        p.tracks[from..].iter().filter(|t| t.playable).take(LIKED_MAX).map(|t| t.uri()).collect()
+                    });
+                    if list.is_empty() {
+                        // Vom Menü aus gestartet, ohne die Seite je geöffnet zu haben
+                        self.play_when_loaded = true;
+                        self.order.push(c);
+                        self.load_page(c);
+                    } else {
+                        self.loose = Some(c);
+                        self.api(ApiCmd::PlayTracks { tracks: list, device: text::APP.into() });
+                    }
+                } else {
+                    self.api(ApiCmd::PlayContext { of: c, track: t, device: text::APP.into() });
+                }
             }
             Action::PlayTracks(v) => {
+                self.loose = None;
                 if let Some(t) = v.first().and_then(|u| self.known_track(*u)) {
                     self.show_track(t, None);
                 }
@@ -383,7 +428,7 @@ impl Logic {
                     m.set_volume(v);
                 }
                 // Beim Ziehen höchstens alle 60 ms ein Befehl
-                self.volume_due.get_or_insert(Instant::now() + std::time::Duration::from_millis(60));
+                self.volume_due.get_or_insert(Instant::now() + Duration::from_millis(60));
                 self.save_soon();
             }
             Action::ToggleMute => {
@@ -422,7 +467,11 @@ impl Logic {
             }
             Action::SetSaved(uris, on) => {
                 for u in &uris {
-                    if on { self.store.saved.insert(*u) } else { self.store.saved.remove(u) };
+                    if on {
+                        self.store.saved.insert(*u)
+                    } else {
+                        self.store.saved.remove(u)
+                    };
                 }
                 self.drop_liked(&uris);
                 self.api(ApiCmd::SetSaved { uris, saved: on });
@@ -571,7 +620,10 @@ impl Logic {
     }
     fn drop_liked(&mut self, uris: &[Uri]) {
         // Die Lieblingssongs stimmen jetzt nicht mehr; beim nächsten Besuch neu laden.
-        if uris.iter().any(|u| u.kind == Kind::Track) && self.store.route != Route::Tracks(Context::Liked) && !self.store.demo {
+        if uris.iter().any(|u| u.kind == Kind::Track)
+            && self.store.route != Route::Tracks(Context::Liked)
+            && !self.store.demo
+        {
             self.store.pages.remove(&Context::Liked);
         }
     }
@@ -615,7 +667,8 @@ impl Logic {
                     self.store.lyrics = match result {
                         Ok(l) => {
                             if let Lyrics::Synced(v) = &l {
-                                self.wants_wide_fonts = self.wants_wide_fonts || v.iter().any(|l| crate::fonts::needs_wide(&l.text));
+                                self.wants_wide_fonts =
+                                    self.wants_wide_fonts || v.iter().any(|l| crate::fonts::needs_wide(&l.text));
                             }
                             Load::Ready(l)
                         }
@@ -681,8 +734,8 @@ impl Logic {
                 {
                     p.track = Some(k);
                 }
-                if p.context.is_none() && new == old {
-                    p.context = self.store.playback.context;
+                if p.context.is_none() {
+                    p.context = if new == old { self.store.playback.context } else { self.loose };
                 }
                 self.before = None;
                 self.store.playback = p;
@@ -788,6 +841,9 @@ impl Logic {
                 }
             }
             ApiEvent::Library(Err(f)) => {
+                if let Fault::Throttled(s) = f {
+                    self.retry_in(s);
+                }
                 if self.store.library.ready().is_some() {
                     self.store.fault = Some(f);
                 } else {
@@ -800,6 +856,9 @@ impl Logic {
                     all.iter().for_each(|t| self.look(t));
                     self.look_items(&h.top_artists);
                     self.check_saved(&all);
+                }
+                if let Err(Fault::Throttled(s)) = r {
+                    self.retry_in(s);
                 }
                 if self.store.home.ready().is_none() || r.is_ok() {
                     self.store.home = into_load(r);
@@ -840,7 +899,11 @@ impl Logic {
             ApiEvent::Devices(d) => self.store.devices = into_load(d),
             ApiEvent::Saved(v) => {
                 for (u, on) in v {
-                    if on { self.store.saved.insert(u) } else { self.store.saved.remove(&u) };
+                    if on {
+                        self.store.saved.insert(u)
+                    } else {
+                        self.store.saved.remove(&u)
+                    };
                 }
             }
             ApiEvent::PlaylistChanged { id } => {
@@ -867,7 +930,11 @@ impl Logic {
         match cmd {
             ApiCmd::SetSaved { uris, saved } => {
                 for u in uris {
-                    if saved { self.store.saved.remove(&u) } else { self.store.saved.insert(u) };
+                    if saved {
+                        self.store.saved.remove(&u)
+                    } else {
+                        self.store.saved.insert(u)
+                    };
                 }
             }
             ApiCmd::PlayContext { .. } | ApiCmd::PlayTracks { .. } => {
@@ -888,6 +955,9 @@ impl Logic {
         }
         self.notice(text::fault(&fault), None);
     }
+    fn retry_in(&mut self, s: u32) {
+        self.retry_due = Some(Instant::now() + Duration::from_secs(u64::from(s) + 1));
+    }
     fn check_saved(&mut self, t: &[Arc<Track>]) {
         if self.backend.is_some() && !t.is_empty() {
             self.api(ApiCmd::CheckSaved(t.iter().filter(|t| t.playable).map(|t| t.uri()).collect()));
@@ -903,6 +973,10 @@ impl Logic {
                 self.check_saved(&t);
             }
         }
+        self.paging.remove(&of);
+        if let Err(Fault::Throttled(s)) = &page {
+            self.retry_in(*s);
+        }
         // Eine Seite, die inzwischen verdrängt wurde, bleibt draußen.
         let slot = self.store.pages.get_mut(&of);
         match (page, slot) {
@@ -914,10 +988,12 @@ impl Logic {
             (Ok(p), _) if offset == 0 => {
                 self.asked.insert(of, 0);
                 self.store.pages.insert(of, Load::Ready(p));
+                if of == Context::Liked && std::mem::take(&mut self.play_when_loaded) {
+                    self.act(Action::PlayContext(of, None));
+                }
             }
             (Err(f), Some(Load::Ready(_))) => {
-                // Beim Weiterrollen erneut versuchen
-                self.asked.insert(of, offset.saturating_sub(PLAYLIST_PAGE as u32));
+                // `asked` bleibt stehen, beim Weiterrollen wird dieselbe Seite neu geholt.
                 self.notice(text::fault(&f), None);
             }
             (Err(f), _) => {

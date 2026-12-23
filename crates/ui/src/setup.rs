@@ -26,7 +26,15 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     for (i, s) in [text::SETUP_1, text::SETUP_2, text::SETUP_3].into_iter().enumerate() {
         let on = i == now;
         let t = if on { style::BODY_STRONG } else { style::BODY };
-        let r = widgets::text(ui.painter(), pos2(sx, y), &format!("{}. {s}", i + 1), t, if on { 1.0 } else { style::TEXT_DIM }, 220.0).0;
+        let r = widgets::text(
+            ui.painter(),
+            pos2(sx, y),
+            &format!("{}. {s}", i + 1),
+            t,
+            if on { 1.0 } else { style::TEXT_DIM },
+            220.0,
+        )
+        .0;
         sx = r.right() + style::S24;
     }
     y += 20.0 + style::S32;
@@ -38,7 +46,15 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             let r = Rect::from_min_size(pos2(x, y), vec2(w, 36.0));
             ui.painter().rect_filled(r, 6.0, white(style::FILL_HOVER));
             widgets::text(ui.painter(), pos2(x + 12.0, y + 8.0), text::SETUP_REDIRECT, style::BODY, 1.0, w - 60.0);
-            if widgets::icon_button(ui, Id::unique("copy-redirect"), square(pos2(r.right() - 20.0, r.center().y), 28.0), &Icon::new(icon::COPY, text::COPY).size(16.0), cx.accent).clicked() {
+            if widgets::icon_button(
+                ui,
+                Id::unique("copy-redirect"),
+                square(pos2(r.right() - 20.0, r.center().y), 28.0),
+                &Icon::new(icon::COPY, text::COPY).size(16.0),
+                cx.accent,
+            )
+            .clicked()
+            {
                 ui.ctx().copy_text(text::SETUP_REDIRECT.into());
             }
             y += 36.0 + style::S16;
@@ -48,7 +64,16 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 cx.view.client_id = id.clone();
             }
             let mut s = std::mem::take(&mut cx.view.client_id);
-            widgets::field(ui, Id::unique("client-id"), Rect::from_min_size(pos2(x, y), vec2(w, 36.0)), &mut s, text::CLIENT_ID, None, false, cx);
+            widgets::field(
+                ui,
+                Id::unique("client-id"),
+                Rect::from_min_size(pos2(x, y), vec2(w, 36.0)),
+                &mut s,
+                text::CLIENT_ID,
+                None,
+                false,
+                cx,
+            );
             let ok = s.trim().len() == 32 && s.trim().bytes().all(|b| b.is_ascii_hexdigit());
             let id = s.trim().to_owned();
             cx.view.client_id = s;
@@ -57,7 +82,17 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             if b.clicked() {
                 cx.act(Action::SetupClientId(id));
             }
-            if widgets::button(ui, Id::unique("open-dash"), pos2(b.rect.right() + 8.0, y), text::OPEN_DASHBOARD, false, true, cx).clicked() {
+            if widgets::button(
+                ui,
+                Id::unique("open-dash"),
+                pos2(b.rect.right() + 8.0, y),
+                text::OPEN_DASHBOARD,
+                false,
+                true,
+                cx,
+            )
+            .clicked()
+            {
                 cx.act(Action::OpenUrl(DASHBOARD.into()));
             }
             y += 32.0 + style::S16;
@@ -69,7 +104,8 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         SetupStep::Soloist { progress, installed } => {
             y += widgets::paragraph(ui.painter(), pos2(x, y), text::SETUP_2_TEXT, style::BODY, 1.0, w) + style::S16;
             if !*installed {
-                let b = widgets::button(ui, Id::unique("get-soloist"), pos2(x, y), text::DOWNLOAD_SOLOIST, true, !busy, cx);
+                let b =
+                    widgets::button(ui, Id::unique("get-soloist"), pos2(x, y), text::DOWNLOAD_SOLOIST, true, !busy, cx);
                 if b.clicked() {
                     cx.act(Action::SetupInstall);
                 }
@@ -77,12 +113,25 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 if let Some(p) = progress {
                     let r = Rect::from_min_size(pos2(x, y), vec2(w, 4.0));
                     ui.painter().rect_filled(r, 2.0, white(0.16));
-                    ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(w * p.clamp(0.0, 1.0), 4.0)), 2.0, ink(1.0));
+                    ui.painter().rect_filled(
+                        Rect::from_min_size(r.min, vec2(w * p.clamp(0.0, 1.0), 4.0)),
+                        2.0,
+                        ink(1.0),
+                    );
                     y += 4.0 + style::S16;
                 }
             } else {
                 let mut s = std::mem::take(&mut cx.view.soloist_key);
-                widgets::field(ui, Id::unique("soloist-key"), Rect::from_min_size(pos2(x, y), vec2(w, 36.0)), &mut s, text::SOLOIST_KEY, None, true, cx);
+                widgets::field(
+                    ui,
+                    Id::unique("soloist-key"),
+                    Rect::from_min_size(pos2(x, y), vec2(w, 36.0)),
+                    &mut s,
+                    text::SOLOIST_KEY,
+                    None,
+                    true,
+                    cx,
+                );
                 cx.view.soloist_key = s;
                 y += 36.0 + style::S24;
                 let ok = !busy && !cx.view.soloist_key.trim().is_empty();
@@ -92,7 +141,17 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                     let k = std::mem::take(&mut cx.view.soloist_key);
                     cx.act(Action::SetupKey(SecretText(k.trim().to_owned())));
                 }
-                if widgets::button(ui, Id::unique("open-soloist"), pos2(b.rect.right() + 8.0, y), text::OPEN_SOLOIST, false, true, cx).clicked() {
+                if widgets::button(
+                    ui,
+                    Id::unique("open-soloist"),
+                    pos2(b.rect.right() + 8.0, y),
+                    text::OPEN_SOLOIST,
+                    false,
+                    true,
+                    cx,
+                )
+                .clicked()
+                {
                     cx.act(Action::OpenUrl(SOLOIST.into()));
                 }
                 y += 32.0 + style::S16;

@@ -18,7 +18,9 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let closable = store.side != Side::Now || store.side_open;
     if closable {
         let r = square(pos2(pane.right() - 28.0, pane.top() + 28.0), 32.0);
-        if widgets::icon_button(ui, Id::unique("side-close"), r, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent).clicked() {
+        if widgets::icon_button(ui, Id::unique("side-close"), r, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent)
+            .clicked()
+        {
             cx.act(Action::CloseSide);
         }
     }
@@ -62,7 +64,14 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     let foot = pane.bottom() - 48.0;
     let mut y = top;
     if let Some(t) = &store.playback.track {
-        small_row(ui, Id::unique("queue-now"), Rect::from_min_size(pos2(pane.left(), y), vec2(pane.width(), style::ROW_H)), t, true, cx);
+        small_row(
+            ui,
+            Id::unique("queue-now"),
+            Rect::from_min_size(pos2(pane.left(), y), vec2(pane.width(), style::ROW_H)),
+            t,
+            true,
+            cx,
+        );
         y += style::ROW_H + style::S8;
     }
     if store.queue.is_empty() {
@@ -72,7 +81,8 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
         let q: &[Arc<Track>] = &store.queue;
         widgets::scroll(ui, Id::unique("queue"), list, q.len() as f32 * style::ROW_H, |ui, a| {
             for i in a.rows(a.top, style::ROW_H, q.len()) {
-                let r = Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
+                let r =
+                    Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
                 let id = Id::unique(("queue", i));
                 widgets::faded(ui, id, r, a.fade(r), |ui| small_row(ui, id.with("row"), r, &q[i], false, cx));
             }
@@ -105,7 +115,14 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
                 let ty_y = if here { r.top() + 7.0 } else { r.center().y - 10.0 };
                 widgets::text_col(ui.painter(), pos2(r.left() + 52.0, ty_y), &d.name, ty, c, w - 52.0);
                 if here {
-                    widgets::text(ui.painter(), pos2(r.left() + 52.0, r.top() + 27.0), text::THIS_DEVICE, style::SMALL, style::TEXT_DIM, w - 52.0);
+                    widgets::text(
+                        ui.painter(),
+                        pos2(r.left() + 52.0, r.top() + 27.0),
+                        text::THIS_DEVICE,
+                        style::SMALL,
+                        style::TEXT_DIM,
+                        w - 52.0,
+                    );
                 }
                 if resp.clicked() && !d.active {
                     cx.act(Action::SelectDevice(d.id.clone()));
@@ -121,4 +138,3 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
         cx.act(Action::ShowSide(Side::Devices));
     }
 }
-

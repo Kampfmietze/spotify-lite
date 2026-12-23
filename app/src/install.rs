@@ -57,7 +57,8 @@ async fn fetch(client: &reqwest::Client, sink: &Sink) -> Result<(), Fault> {
     }
     drop(f);
     // Windows bringt bsdtar mit, das auch ZIP entpackt.
-    let tar = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\tar.exe");
+    let tar =
+        PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into())).join("System32\\tar.exe");
     let ok = tokio::process::Command::new(tar)
         .arg("-xf")
         .arg(&zip)
@@ -67,7 +68,9 @@ async fn fetch(client: &reqwest::Client, sink: &Sink) -> Result<(), Fault> {
         .status()
         .await
         .map_err(io)?;
-    let exe = find_in(&new).filter(|_| ok.success()).ok_or_else(|| Fault::Other("Das Archiv enthält kein soloist.exe.".into()))?;
+    let exe = find_in(&new)
+        .filter(|_| ok.success())
+        .ok_or_else(|| Fault::Other("Das Archiv enthält kein soloist.exe.".into()))?;
     let from = exe.parent().unwrap_or(&new).to_path_buf();
     for e in std::fs::read_dir(&from).map_err(io)?.flatten() {
         let p = e.path();

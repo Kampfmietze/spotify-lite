@@ -10,9 +10,9 @@ mod textures;
 mod win;
 
 use backend::Backend;
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use egui::ViewportBuilder;
 use logic::Logic;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use saite_core::*;
 use saite_glass::{Change, Glass, Scene};
 use saite_levels::Wave;
@@ -67,7 +67,12 @@ impl App {
         let backend = if args.demo { None } else { Some(Backend::start(&settings, sink, hwnd)?) };
         let art = backend.as_ref().map(|b| {
             let ctx = cc.egui_ctx.clone();
-            saite_artwork::Artwork::start(b.handle(), b.client.clone(), settings::local_dir().join("cache"), Arc::new(move || ctx.request_repaint()))
+            saite_artwork::Artwork::start(
+                b.handle(),
+                b.client.clone(),
+                settings::local_dir().join("cache"),
+                Arc::new(move || ctx.request_repaint()),
+            )
         });
         let mut store = Store::new(settings);
         store.demo = args.demo;
@@ -264,7 +269,7 @@ impl eframe::App for App {
         } else {
             self.schedule(&ctx, focused);
         }
-        if std::env::var_os("SAITE_MESSEN").is_some() && self.start.elapsed().as_secs() % 10 == 0 {
+        if std::env::var_os("SAITE_MESSEN").is_some() && self.start.elapsed().as_secs().is_multiple_of(10) {
             // Nur für Messläufe: Texturspeicher, ohne Inhalte
             eprintln!("Texturen {:.1} MB", self.textures.bytes() as f32 / 1048576.0);
         }

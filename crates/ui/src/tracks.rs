@@ -48,7 +48,12 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
     let current = cx.store.is_current(t.id);
     let sel = cx.view.selection.list == Some(l.key) && cx.view.selection.rows.contains(&i);
     resp.widget_info(|| {
-        WidgetInfo::selected(Role::Button, t.playable, sel, format!("{}, {}, {}", t.name, t.artist_line(), text::time(u64::from(t.duration_ms))))
+        WidgetInfo::selected(
+            Role::Button,
+            t.playable,
+            sel,
+            format!("{}, {}, {}", t.name, t.artist_line(), text::time(u64::from(t.duration_ms))),
+        )
     });
     let over = resp.contains_pointer();
     widgets::state_fill(ui, &resp, inner, 6.0, sel);
@@ -84,7 +89,15 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
     let saved = cx.store.saved.contains(&t.uri());
     if saved || over || resp.has_focus() {
         let label = if saved { text::UNLIKE } else { text::LIKE };
-        if widgets::icon_button(ui, id.with("heart"), heart, &Icon::new(icon::HEART, label).size(18.0).on(saved), cx.accent).clicked() {
+        if widgets::icon_button(
+            ui,
+            id.with("heart"),
+            heart,
+            &Icon::new(icon::HEART, label).size(18.0).on(saved),
+            cx.accent,
+        )
+        .clicked()
+        {
             cx.act(Action::SetSaved(vec![t.uri()], !saved));
         }
     }
@@ -185,10 +198,21 @@ fn track_menu(resp: &Response, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
         }
         if uris.len() > 1 {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
-            widgets::text(ui.painter(), r.min + vec2(12.0, 5.0), &text::selected(uris.len()), style::SMALL, style::TEXT_DIM, 200.0);
+            widgets::text(
+                ui.painter(),
+                r.min + vec2(12.0, 5.0),
+                &text::selected(uris.len()),
+                style::SMALL,
+                style::TEXT_DIM,
+                200.0,
+            );
         }
         if widgets::menu_item(ui, text::PLAY, t.playable, cx) {
-            if uris.len() > 1 { cx.act(Action::PlayTracks(uris.clone())) } else { play(l, i, cx) }
+            if uris.len() > 1 {
+                cx.act(Action::PlayTracks(uris.clone()))
+            } else {
+                play(l, i, cx)
+            }
             ui.close();
         }
         if widgets::menu_item(ui, text::ENQUEUE, t.playable, cx) {
@@ -251,8 +275,13 @@ pub fn placeholder(ui: &Ui, pane: Rect, fault: Option<&Fault>, open: Option<Uri>
     let Some(f) = fault else {
         // Ruhige Flächen in der Form der späteren Seite
         ui.painter().rect_filled(Rect::from_min_size(at, Vec2::splat(160.0)), 8.0, widgets::white(0.04));
-        ui.painter().rect_filled(Rect::from_min_size(at + vec2(184.0, 72.0), vec2(240.0, 32.0)), 4.0, widgets::white(0.04));
-        ui.interact(pane, Id::unique("loading"), Sense::hover()).widget_info(|| WidgetInfo::labeled(Role::Label, true, text::LOADING));
+        ui.painter().rect_filled(
+            Rect::from_min_size(at + vec2(184.0, 72.0), vec2(240.0, 32.0)),
+            4.0,
+            widgets::white(0.04),
+        );
+        ui.interact(pane, Id::unique("loading"), Sense::hover())
+            .widget_info(|| WidgetInfo::labeled(Role::Label, true, text::LOADING));
         return;
     };
     let h = widgets::empty(ui, at, pane.width() - 48.0, Some(icon::WARNING_CIRCLE), &text::fault(f));
@@ -266,7 +295,16 @@ pub fn placeholder(ui: &Ui, pane: Rect, fault: Option<&Fault>, open: Option<Uri>
         x = b.rect.right() + 8.0;
     }
     if let Some(u) = open
-        && widgets::button(ui, Id::unique("open-spotify"), pos2(x, y), text::OPEN_IN_SPOTIFY, *f == Fault::NotAvailable, true, cx).clicked()
+        && widgets::button(
+            ui,
+            Id::unique("open-spotify"),
+            pos2(x, y),
+            text::OPEN_IN_SPOTIFY,
+            *f == Fault::NotAvailable,
+            true,
+            cx,
+        )
+        .clicked()
     {
         cx.act(Action::OpenInSpotify(u));
     }
@@ -314,13 +352,32 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
             let here = store.playback.context == Some(ctx);
             let playing = here && store.playback.playing();
             let label = if playing { text::PAUSE } else { text::PLAY };
-            if n > 0 && widgets::play_button(ui, Id::unique("page-play"), pos2(x + 24.0, o.y + 130.0), 48.0, playing, label, cx).clicked() {
+            if n > 0
+                && widgets::play_button(
+                    ui,
+                    Id::unique("page-play"),
+                    pos2(x + 24.0, o.y + 130.0),
+                    48.0,
+                    playing,
+                    label,
+                    cx,
+                )
+                .clicked()
+            {
                 cx.act(if here { Action::TogglePlay } else { Action::PlayContext(ctx, None) });
             }
             if let Some(u) = uri.filter(|_| is_album) {
                 let saved = store.saved.contains(&u) || crate::library::in_library(cx, u);
                 let i = Icon::new(icon::HEART, if saved { text::UNSAVE } else { text::SAVE_ITEM }).size(22.0).on(saved);
-                if widgets::icon_button(ui, Id::unique("page-heart"), square(pos2(x + 76.0, o.y + 130.0), 36.0), &i, cx.accent).clicked() {
+                if widgets::icon_button(
+                    ui,
+                    Id::unique("page-heart"),
+                    square(pos2(x + 76.0, o.y + 130.0), 36.0),
+                    &i,
+                    cx.accent,
+                )
+                .clicked()
+                {
                     cx.act(Action::SetSaved(vec![u], !saved));
                 }
             }

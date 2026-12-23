@@ -3,7 +3,9 @@ use crate::{
     Cx, DialogKind, Layout, frame, icon,
     widgets::{self, Icon, Slider, ink, rgb, square, white},
 };
-use egui::{Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2};
+use egui::{
+    Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+};
 use saite_core::{Action, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
 
 const PAD: f32 = 16.0;
@@ -18,37 +20,53 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let top = l.window.top() + style::TITLEBAR_H;
     let h = h.min(l.window.bottom() - top - 8.0);
     let r = Rect::from_min_size(pos2(l.window.right() - w - 8.0, top), vec2(w, h));
-    let area = egui::Area::new(Id::unique("colors")).order(Order::Middle).fixed_pos(r.min).constrain(false).show(ui.ctx(), |ui| {
-        ui.allocate_rect(r, Sense::click());
-        ui.painter().add(ui.visuals().popup_shadow.as_shape(r, style::POPUP_RADIUS));
-        ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&store.palette));
-        widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::COLORS, style::PANE_TITLE, 1.0, 200.0);
-        let x = square(pos2(r.right() - 26.0, r.top() + 26.0), 32.0);
-        if widgets::icon_button(ui, Id::unique("colors-close"), x, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent).clicked() {
-            cx.act(Action::ToggleColorPanel);
-        }
-        let mut s = store.settings.colors.clone();
-        let y = r.top() + 48.0;
-        let a = widgets::chip(ui, Id::unique("mode-cover"), pos2(r.left() + 8.0, y), text::COLORS_COVER, !own, cx);
-        let b = widgets::chip(ui, Id::unique("mode-own"), pos2(a.rect.right() + 4.0, y), text::COLORS_OWN, own, cx);
-        if a.clicked() {
-            s.mode = ColorMode::Cover;
-        }
-        if b.clicked() {
-            s.mode = ColorMode::Own;
-        }
-        let y = y + 28.0 + style::S16;
-        if own { own_mode(ui, r, y, &mut s, cx) } else { cover_mode(ui, r, y, &mut s, cx) }
-        // Durchsicht gilt in beiden Modi
-        let y = r.bottom() - 44.0;
-        let on = store.settings.see_through;
-        if toggle(ui, Id::unique("see-through"), pos2(r.left() + PAD, y), w - 2.0 * PAD, text::SEE_THROUGH, on, cx) {
-            cx.act(Action::SetSeeThrough(!on));
-        }
-        if s != store.settings.colors {
-            cx.act(Action::SetColors(s));
-        }
-    });
+    let area = egui::Area::new(Id::unique("colors")).order(Order::Middle).fixed_pos(r.min).constrain(false).show(
+        ui.ctx(),
+        |ui| {
+            ui.allocate_rect(r, Sense::click());
+            ui.painter().add(ui.visuals().popup_shadow.as_shape(r, style::POPUP_RADIUS));
+            ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&store.palette));
+            widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::COLORS, style::PANE_TITLE, 1.0, 200.0);
+            let x = square(pos2(r.right() - 26.0, r.top() + 26.0), 32.0);
+            if widgets::icon_button(
+                ui,
+                Id::unique("colors-close"),
+                x,
+                &Icon::new(icon::X, text::CLOSE).size(16.0),
+                cx.accent,
+            )
+            .clicked()
+            {
+                cx.act(Action::ToggleColorPanel);
+            }
+            let mut s = store.settings.colors.clone();
+            let y = r.top() + 48.0;
+            let a = widgets::chip(ui, Id::unique("mode-cover"), pos2(r.left() + 8.0, y), text::COLORS_COVER, !own, cx);
+            let b = widgets::chip(ui, Id::unique("mode-own"), pos2(a.rect.right() + 4.0, y), text::COLORS_OWN, own, cx);
+            if a.clicked() {
+                s.mode = ColorMode::Cover;
+            }
+            if b.clicked() {
+                s.mode = ColorMode::Own;
+            }
+            let y = y + 28.0 + style::S16;
+            if own {
+                own_mode(ui, r, y, &mut s, cx)
+            } else {
+                cover_mode(ui, r, y, &mut s, cx)
+            }
+            // Durchsicht gilt in beiden Modi
+            let y = r.bottom() - 44.0;
+            let on = store.settings.see_through;
+            if toggle(ui, Id::unique("see-through"), pos2(r.left() + PAD, y), w - 2.0 * PAD, text::SEE_THROUGH, on, cx)
+            {
+                cx.act(Action::SetSeeThrough(!on));
+            }
+            if s != store.settings.colors {
+                cx.act(Action::SetColors(s));
+            }
+        },
+    );
     // Klick daneben schließt, außer auf den Palette-Knopf (der schaltet selbst um) und in Dialogen.
     if area.response.clicked_elsewhere() && cx.view.dialog.is_none() && !egui::Popup::is_any_open(ui.ctx()) {
         let p = ui.ctx().pointer_interact_pos().unwrap_or_default();
@@ -89,16 +107,36 @@ fn cover_mode(ui: &Ui, r: Rect, y: f32, s: &mut color::ColorSettings, cx: &Cx<'_
     }
     let y = y + 32.0 + 20.0 + style::S16;
     let g = cx.store.cover_palette.unwrap_or_else(Palette::neutral);
-    if let Some(v) = strip(ui, Id::unique("intensity"), r, y, text::INTENSITY, s.intensity, 0.05, f64::from(s.intensity * 100.0), cx, |t| {
-        g.accent.with_chroma_scaled(t)
-    }) {
+    if let Some(v) = strip(
+        ui,
+        Id::unique("intensity"),
+        r,
+        y,
+        text::INTENSITY,
+        s.intensity,
+        0.05,
+        f64::from(s.intensity * 100.0),
+        cx,
+        |t| g.accent.with_chroma_scaled(t),
+    ) {
         s.intensity = v;
     }
 }
 
 /// Beschrifteter Farbstreifen, liefert den neuen Wert 0..1.
 #[allow(clippy::too_many_arguments)]
-fn strip(ui: &Ui, id: Id, r: Rect, y: f32, label: &str, v: f32, step: f32, spoken: f64, cx: &Cx<'_>, col: impl Fn(f32) -> Oklab) -> Option<f32> {
+fn strip(
+    ui: &Ui,
+    id: Id,
+    r: Rect,
+    y: f32,
+    label: &str,
+    v: f32,
+    step: f32,
+    spoken: f64,
+    cx: &Cx<'_>,
+    col: impl Fn(f32) -> Oklab,
+) -> Option<f32> {
     widgets::text(ui.painter(), pos2(r.left() + PAD, y), label, style::TINY, style::TEXT_DIM, 200.0);
     let bar = Rect::from_min_size(pos2(r.left() + PAD, y + 18.0), vec2(r.width() - 2.0 * PAD, 22.0));
     let s = Slider { label, value: v, step, spoken };
@@ -149,7 +187,14 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
             }
             widgets::focus_ring(ui, &resp, card.expand(4.0), 9.0, cx.accent);
             let t = if on { style::Type { weight: 600.0, ..style::TINY } } else { style::TINY };
-            widgets::text(ui.painter(), pos2(card.left(), card.bottom() + 4.0), name, t, if on { 1.0 } else { style::TEXT_DIM }, w);
+            widgets::text(
+                ui.painter(),
+                pos2(card.left(), card.bottom() + 4.0),
+                name,
+                t,
+                if on { 1.0 } else { style::TEXT_DIM },
+                w,
+            );
             if resp.clicked() {
                 s.own = *combo;
             }
@@ -180,14 +225,22 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
         let b = Rect::from_min_size(pos2(r.left() + PAD + i as f32 * (w4 + 8.0), y), vec2(w4, 32.0));
         let resp = ui.interact(b.with_max_y(b.bottom() + 20.0), Id::unique(("role", i)), Sense::click());
         resp.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, role == i, name));
-        let c = if i == 3 { if s.accent_from_cover { cx.store.palette.accent } else { pal.accent } } else { pal.lights[i] };
+        let c =
+            if i == 3 { if s.accent_from_cover { cx.store.palette.accent } else { pal.accent } } else { pal.lights[i] };
         ui.painter().rect_filled(b, 6.0, rgb(c));
         if role == i {
             ui.painter().rect_stroke(b.expand(3.0), 8.0, Stroke::new(2.0, ink(1.0)), StrokeKind::Inside);
         }
         widgets::focus_ring(ui, &resp, b.expand(5.0), 9.0, cx.accent);
         let t = if role == i { style::Type { weight: 600.0, ..style::TINY } } else { style::TINY };
-        widgets::text(ui.painter(), pos2(b.left(), b.bottom() + 5.0), name, t, if role == i { 1.0 } else { style::TEXT_DIM }, w4);
+        widgets::text(
+            ui.painter(),
+            pos2(b.left(), b.bottom() + 5.0),
+            name,
+            t,
+            if role == i { 1.0 } else { style::TEXT_DIM },
+            w4,
+        );
         if resp.clicked() {
             cx.view.color_role = i;
         }
@@ -197,29 +250,44 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
     let cur = if role == 3 { &mut s.own.accent } else { &mut s.own.lights[role] };
     let before = *cur;
     let HueSat { hue, sat } = before;
-    if let Some(v) = strip(ui, Id::unique("hue"), r, y, text::HUE, hue / 360.0, 1.0 / 90.0, f64::from(hue), cx, |t| HueSat::new(t * 360.0, sat.max(35.0)).at(l)) {
+    if let Some(v) = strip(ui, Id::unique("hue"), r, y, text::HUE, hue / 360.0, 1.0 / 90.0, f64::from(hue), cx, |t| {
+        HueSat::new(t * 360.0, sat.max(35.0)).at(l)
+    }) {
         cur.hue = (v * 360.0).min(359.9);
     }
     y += 44.0;
-    if let Some(v) = strip(ui, Id::unique("sat"), r, y, text::SATURATION, sat / 100.0, 0.05, f64::from(sat), cx, |t| HueSat::new(hue, t * 100.0).at(l)) {
+    if let Some(v) = strip(ui, Id::unique("sat"), r, y, text::SATURATION, sat / 100.0, 0.05, f64::from(sat), cx, |t| {
+        HueSat::new(hue, t * 100.0).at(l)
+    }) {
         cur.sat = v * 100.0;
     }
     if role == 3 && *cur != before {
         s.accent_from_cover = false;
     }
     y += 52.0;
-    if toggle(ui, Id::unique("accent-cover"), pos2(r.left() + PAD, y), r.width() - 2.0 * PAD, text::ACCENT_FROM_COVER, s.accent_from_cover, cx) {
+    if toggle(
+        ui,
+        Id::unique("accent-cover"),
+        pos2(r.left() + PAD, y),
+        r.width() - 2.0 * PAD,
+        text::ACCENT_FROM_COVER,
+        s.accent_from_cover,
+        cx,
+    ) {
         s.accent_from_cover = !s.accent_from_cover;
     }
     y += 36.0;
     let has = cx.store.cover_palette.is_some();
-    let b = widgets::button(ui, Id::unique("take-cover"), pos2(r.left() + PAD, y), text::TAKE_FROM_COVER, false, has, cx);
+    let b =
+        widgets::button(ui, Id::unique("take-cover"), pos2(r.left() + PAD, y), text::TAKE_FROM_COVER, false, has, cx);
     if b.clicked()
         && let Some(p) = &cx.store.cover_palette
     {
         s.own = Combo::from_palette(p);
     }
-    if widgets::button(ui, Id::unique("save-combo"), pos2(b.rect.right() + 8.0, y), text::SAVE, false, true, cx).clicked() {
+    if widgets::button(ui, Id::unique("save-combo"), pos2(b.rect.right() + 8.0, y), text::SAVE, false, true, cx)
+        .clicked()
+    {
         frame::open_dialog(cx, DialogKind::SaveCombo, String::new());
     }
 }
@@ -235,8 +303,13 @@ fn mini(ui: &Ui, r: Rect, p: &Palette) {
             let g = |x: f32, y: f32, s: f32| (-(((u - x) * a).powi(2) + (v - y).powi(2)) / s).exp();
             let k = [0.22, g(0.16, 0.16, 0.30), g(0.86, 0.26, 0.24), g(0.42, 1.02, 0.26)];
             let sum: f32 = k.iter().sum();
-            let mix = |f: fn(&Oklab) -> f32| (f(&p.base) * k[0] + f(&p.lights[0]) * k[1] + f(&p.lights[1]) * k[2] + f(&p.lights[2]) * k[3]) / sum;
-            m.colored_vertex(r.min + vec2(u * r.width(), v * r.height()), rgb(Oklab { l: mix(|c| c.l), a: mix(|c| c.a), b: mix(|c| c.b) }));
+            let mix = |f: fn(&Oklab) -> f32| {
+                (f(&p.base) * k[0] + f(&p.lights[0]) * k[1] + f(&p.lights[1]) * k[2] + f(&p.lights[2]) * k[3]) / sum
+            };
+            m.colored_vertex(
+                r.min + vec2(u * r.width(), v * r.height()),
+                rgb(Oklab { l: mix(|c| c.l), a: mix(|c| c.a), b: mix(|c| c.b) }),
+            );
         }
     }
     for j in 0..ny as u32 {
@@ -248,7 +321,12 @@ fn mini(ui: &Ui, r: Rect, p: &Palette) {
     }
     ui.painter().add(m);
     // Runde Ecken: in der Farbe des Feldes nachgezogen
-    ui.painter().rect_stroke(r.expand(3.0), 8.0, Stroke::new(3.5, widgets::popup_fill(&ui_palette(ui, p))), StrokeKind::Inside);
+    ui.painter().rect_stroke(
+        r.expand(3.0),
+        8.0,
+        Stroke::new(3.5, widgets::popup_fill(&ui_palette(ui, p))),
+        StrokeKind::Inside,
+    );
     let y = r.bottom() - 14.0;
     let x0 = r.left() + r.width() * 0.45;
     let line = |a: f32, b: f32, c: Color32| {

@@ -33,7 +33,13 @@ impl Backend {
             .pool_max_idle_per_host(2)
             .build()
             .map_err(|e| e.to_string())?;
-        let api = Api::start(rt.handle(), client.clone(), local_dir().join("cache"), settings.client_id.clone(), sink.clone());
+        let api = Api::start(
+            rt.handle(),
+            client.clone(),
+            local_dir().join("cache"),
+            settings.client_id.clone(),
+            sink.clone(),
+        );
         let mut b = Self { sink, client, api, engine: None, meter: None, media: None, rt };
         b.media = b.media_keys(hwnd);
         Ok(b)

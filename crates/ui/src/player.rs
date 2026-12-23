@@ -42,7 +42,14 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
     let ready = pb.track.is_some();
     let btn = |ui: &Ui, n: &str, dx: f32, i: Icon<'_>, cx: &Cx<'_>| {
-        widgets::icon_button(ui, Id::unique(("player", n)), square(pos2(mid + dx, cy), 36.0), &i.enabled(ready), cx.accent).clicked()
+        widgets::icon_button(
+            ui,
+            Id::unique(("player", n)),
+            square(pos2(mid + dx, cy), 36.0),
+            &i.enabled(ready),
+            cx.accent,
+        )
+        .clicked()
     };
     if btn(ui, "shuffle", -108.0, Icon::new(icon::SHUFFLE, text::SHUFFLE).on(pb.shuffle), cx) {
         cx.act(Action::ToggleShuffle);
@@ -53,7 +60,8 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     if btn(ui, "next", 58.0, Icon::new(icon::SKIP_FORWARD, text::NEXT).size(22.0), cx) {
         cx.act(Action::Next);
     }
-    let rep = if pb.repeat == Repeat::Track { (icon::REPEAT_ONCE, text::REPEAT_ONE) } else { (icon::REPEAT, text::REPEAT) };
+    let rep =
+        if pb.repeat == Repeat::Track { (icon::REPEAT_ONCE, text::REPEAT_ONE) } else { (icon::REPEAT, text::REPEAT) };
     if btn(ui, "repeat", 108.0, Icon::new(rep.0, rep.1).on(pb.repeat != Repeat::Off), cx) {
         cx.act(Action::CycleRepeat);
     }
@@ -66,14 +74,26 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         let pos = (f64::from(crate::bar_position(store, cx.view)) * duration as f64) as u64;
         let a = widgets::galley(ui.painter(), &text::time(pos), style::TINY, ink(style::TEXT_DIM), 60.0);
         ui.painter().galley(pos2(mid - half - a.size().x, cy - 8.0), a, ink(1.0));
-        widgets::text(ui.painter(), pos2(mid + half, cy - 8.0), &text::time(duration), style::TINY, style::TEXT_DIM, 60.0);
+        widgets::text(
+            ui.painter(),
+            pos2(mid + half, cy - 8.0),
+            &text::time(duration),
+            style::TINY,
+            style::TEXT_DIM,
+            60.0,
+        );
     }
 
     // Rechts: Lyrics, Warteschlange, Geräte, Lautstärke
     let vol_w = (p.right() - right_start - 4.0 * 40.0 - 32.0).clamp(56.0, 104.0);
     let mut x = p.right() - style::S16 - vol_w;
     let track = Rect::from_center_size(pos2(x + vol_w / 2.0, cy), vec2(vol_w, 24.0));
-    let s = Slider { label: text::VOLUME, value: f32::from(pb.volume) / 100.0, step: style::VOLUME_WHEEL as f32 / 100.0, spoken: f64::from(pb.volume) };
+    let s = Slider {
+        label: text::VOLUME,
+        value: f32::from(pb.volume) / 100.0,
+        step: style::VOLUME_WHEEL as f32 / 100.0,
+        spoken: f64::from(pb.volume),
+    };
     let (r, new) = widgets::slider(ui, Id::unique("volume"), track, &s, cx, |p, bar, v| {
         p.rect_filled(bar, 2.0, white(0.16));
         p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * v, bar.height())), 2.0, ink(1.0));
@@ -89,7 +109,9 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         1..=49 => (icon::SPEAKER_LOW, text::MUTE),
         _ => (icon::SPEAKER_HIGH, text::MUTE),
     };
-    if widgets::icon_button(ui, Id::unique("mute"), square(pos2(x, cy), 36.0), &Icon::new(g, label), cx.accent).clicked() {
+    if widgets::icon_button(ui, Id::unique("mute"), square(pos2(x, cy), 36.0), &Icon::new(g, label), cx.accent)
+        .clicked()
+    {
         cx.act(Action::ToggleMute);
     }
     let wide = l.window.width() >= style::BP_NOW;
@@ -101,7 +123,15 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     ];
     for (g, label, on, a) in icons {
         x -= 40.0;
-        if widgets::icon_button(ui, Id::unique(("right", label)), square(pos2(x, cy), 36.0), &Icon::new(g, label).on(on), cx.accent).clicked() {
+        if widgets::icon_button(
+            ui,
+            Id::unique(("right", label)),
+            square(pos2(x, cy), 36.0),
+            &Icon::new(g, label).on(on),
+            cx.accent,
+        )
+        .clicked()
+        {
             cx.act(a);
         }
     }
@@ -109,7 +139,15 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     if !wide {
         x -= 40.0;
         let on = shows(Side::Now);
-        if widgets::icon_button(ui, Id::unique("right-now"), square(pos2(x, cy), 36.0), &Icon::new(icon::MUSIC_NOTES, text::NOW).on(on), cx.accent).clicked() {
+        if widgets::icon_button(
+            ui,
+            Id::unique("right-now"),
+            square(pos2(x, cy), 36.0),
+            &Icon::new(icon::MUSIC_NOTES, text::NOW).on(on),
+            cx.accent,
+        )
+        .clicked()
+        {
             cx.act(Action::ShowSide(Side::Now));
         }
     }
@@ -127,7 +165,10 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let id = Id::unique("soundbar");
     let r = ui.interact(hit, id, Sense::click_and_drag()).on_hover_cursor(CursorIcon::PointingHand);
     let now = cx.store.playback.position_ms(cx.store.now_ms);
-    r.widget_info(|| WidgetInfo { role: Role::Slider, ..WidgetInfo::slider(true, now as f64 / 1000.0, text::POSITION) });
+    r.widget_info(|| WidgetInfo {
+        role: Role::Slider,
+        ..WidgetInfo::slider(true, now as f64 / 1000.0, text::POSITION)
+    });
     cx.view.bar_hover = widgets::hover_t(ui, id, r.hovered() || r.dragged());
     let at = |x: f32| ((x - p.left()) / p.width()).clamp(0.0, 1.0);
     let ms = |f: f32| (f64::from(f) * duration as f64) as u64;
@@ -154,7 +195,9 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         by += i64::from(widgets::wheel_steps(ui));
     }
     if r.has_focus() {
-        ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() })
+        });
         by += ui.input(|i| i.num_presses(egui::Key::ArrowRight) as i64 - i.num_presses(egui::Key::ArrowLeft) as i64);
         widgets::focus_ring(ui, &r, hit, 4.0, cx.accent);
     }

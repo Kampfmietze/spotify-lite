@@ -2,24 +2,70 @@
 use saite_core::*;
 use std::sync::Arc;
 
-const ARTISTS: [&str; 8] =
-    ["Nora Feldt", "Kiesgrube", "Halbe Treppe", "Marlis & die Gezeiten", "Ostkreuz Trio", "Iven Brandt", "Salzlager", "宵の港"];
+const ARTISTS: [&str; 8] = [
+    "Nora Feldt",
+    "Kiesgrube",
+    "Halbe Treppe",
+    "Marlis & die Gezeiten",
+    "Ostkreuz Trio",
+    "Iven Brandt",
+    "Salzlager",
+    "宵の港",
+];
 const ALBUMS: [&str; 10] = [
-    "Lange Fahrt nach Norden", "Zweiter Gang", "Leuchtfeuer", "Kalter Tee", "Straßenbahn 11", "Morgens um vier", "Rücklicht",
-    "Papierhäuser", "Unter dem Deich", "夜明けの灯台",
+    "Lange Fahrt nach Norden",
+    "Zweiter Gang",
+    "Leuchtfeuer",
+    "Kalter Tee",
+    "Straßenbahn 11",
+    "Morgens um vier",
+    "Rücklicht",
+    "Papierhäuser",
+    "Unter dem Deich",
+    "夜明けの灯台",
 ];
 const TITLES: [&str; 24] = [
-    "Küstennebel", "Zweiter Gang", "Leuchtfeuer", "Ölpapier", "Straßenbahn 11", "Kalter Tee", "Rücklicht", "Morgens um vier",
-    "Fähre ohne Namen", "Sieben Laternen", "Halbmast", "Wintergarten", "Treibholz", "Nachtdienst", "Schienenersatzverkehr",
-    "Blaue Stunde", "港の朝", "Der ganze lange Weg von der letzten Haltestelle bis nach Hause, wenn kein Bus mehr fährt (Fassung für Streicher)",
-    "Pfützen", "Unter dem Deich", "Kopfsteinpflaster", "Zimmer mit Aussicht", "Letzte Runde", "Grüne Welle",
+    "Küstennebel",
+    "Zweiter Gang",
+    "Leuchtfeuer",
+    "Ölpapier",
+    "Straßenbahn 11",
+    "Kalter Tee",
+    "Rücklicht",
+    "Morgens um vier",
+    "Fähre ohne Namen",
+    "Sieben Laternen",
+    "Halbmast",
+    "Wintergarten",
+    "Treibholz",
+    "Nachtdienst",
+    "Schienenersatzverkehr",
+    "Blaue Stunde",
+    "港の朝",
+    "Der ganze lange Weg von der letzten Haltestelle bis nach Hause, wenn kein Bus mehr fährt (Fassung für Streicher)",
+    "Pfützen",
+    "Unter dem Deich",
+    "Kopfsteinpflaster",
+    "Zimmer mit Aussicht",
+    "Letzte Runde",
+    "Grüne Welle",
 ];
 /// Eigens für die Demo geschrieben.
 const LINES: [&str; 14] = [
-    "Der Hafen macht das Licht aus", "und wir zählen die Laternen", "", "Du hältst die Karte falsch herum",
-    "der Norden liegt im Kaffee", "Wir fahren trotzdem weiter", "bis die Straße nach Salz riecht", "",
-    "Küstennebel, nimm mich mit", "ich habe nichts dabei", "nur ein Fenster, das nicht schließt", "und einen Rest von gestern",
-    "Küstennebel, bleib noch hier", "der Morgen kommt auch ohne uns",
+    "Der Hafen macht das Licht aus",
+    "und wir zählen die Laternen",
+    "",
+    "Du hältst die Karte falsch herum",
+    "der Norden liegt im Kaffee",
+    "Wir fahren trotzdem weiter",
+    "bis die Straße nach Salz riecht",
+    "",
+    "Küstennebel, nimm mich mit",
+    "ich habe nichts dabei",
+    "nur ein Fenster, das nicht schließt",
+    "und einen Rest von gestern",
+    "Küstennebel, bleib noch hier",
+    "der Morgen kommt auch ohne uns",
 ];
 
 pub fn id(kind: u128, n: usize) -> Id {
@@ -50,7 +96,11 @@ pub fn track(n: usize) -> Arc<Track> {
 }
 fn item(kind: Kind, n: usize) -> Item {
     let (name, sub): (&str, &str) = match kind {
-        Kind::Playlist => (["Unterwegs", "Küche, Sonntag", "Zum Arbeiten", "Regenliste", "Alte Kassetten", "Laufen", "Für Mama"][n % 7], if n % 7 == 3 { "Iven Brandt" } else { "Oliver" }),
+        Kind::Playlist => (
+            ["Unterwegs", "Küche, Sonntag", "Zum Arbeiten", "Regenliste", "Alte Kassetten", "Laufen", "Für Mama"]
+                [n % 7],
+            if n % 7 == 3 { "Iven Brandt" } else { "Oliver" },
+        ),
         Kind::Album => (ALBUMS[n % ALBUMS.len()], ARTISTS[n % ARTISTS.len()]),
         _ => (ARTISTS[n % ARTISTS.len()], ""),
     };
@@ -64,7 +114,14 @@ fn item(kind: Kind, n: usize) -> Item {
         Kind::Album => n % ALBUMS.len(),
         _ => 40 + n,
     };
-    Item { uri: Uri::new(kind, id(k, n)), name: name.into(), sub: sub.into(), covers: covers(c), editable: kind == Kind::Playlist && n % 7 != 3, snapshot: None }
+    Item {
+        uri: Uri::new(kind, id(k, n)),
+        name: name.into(),
+        sub: sub.into(),
+        covers: covers(c),
+        editable: kind == Kind::Playlist && n % 7 != 3,
+        snapshot: None,
+    }
 }
 fn page(ctx: Context) -> TrackPage {
     let (name, by, by_artist, year, cov, list): (&str, &str, _, _, _, Vec<usize>) = match ctx {
@@ -72,18 +129,43 @@ fn page(ctx: Context) -> TrackPage {
         Context::Uri(u) if u.kind == Kind::Album => {
             let a = (0..ALBUMS.len()).find(|n| id(2, *n) == u.id).unwrap_or(0);
             let ar = artist_ref(a);
-            (ALBUMS[a], ARTISTS[a % ARTISTS.len()], Some(ar.id), Some(2019 + a as u16 % 7), covers(a), (0..11).map(|i| a + i * ALBUMS.len()).collect())
+            (
+                ALBUMS[a],
+                ARTISTS[a % ARTISTS.len()],
+                Some(ar.id),
+                Some(2019 + a as u16 % 7),
+                covers(a),
+                (0..11).map(|i| a + i * ALBUMS.len()).collect(),
+            )
         }
         Context::Uri(u) => {
             let p = (0..7).find(|n| id(4, *n) == u.id).unwrap_or(0);
             let i = item(Kind::Playlist, p);
             // Lang genug für den Speichertest
             let n = if p == 4 { 0 } else { 620 };
-            return TrackPage { name: i.name, by: i.sub, by_artist: None, year: None, covers: i.covers, editable: i.editable, tracks: (0..n).map(|k| track(k * 7 + p)).collect(), total: n as u32 };
+            return TrackPage {
+                name: i.name,
+                by: i.sub,
+                by_artist: None,
+                year: None,
+                covers: i.covers,
+                editable: i.editable,
+                tracks: (0..n).map(|k| track(k * 7 + p)).collect(),
+                total: n as u32,
+            };
         }
     };
     let total = list.len() as u32;
-    TrackPage { name: name.into(), by: by.into(), by_artist, year, covers: cov, editable: false, tracks: list.into_iter().map(track).collect(), total }
+    TrackPage {
+        name: name.into(),
+        by: by.into(),
+        by_artist,
+        year,
+        covers: cov,
+        editable: false,
+        tracks: list.into_iter().map(track).collect(),
+        total,
+    }
 }
 /// Beantwortet eine Anfrage sofort, so wie später die Web API.
 pub fn answer(cmd: &ApiCmd) -> Vec<ApiEvent> {
@@ -101,8 +183,12 @@ pub fn answer(cmd: &ApiCmd) -> Vec<ApiEvent> {
         ApiCmd::Tracks { of, .. } => vec![ApiEvent::Tracks { of: *of, offset: 0, page: Ok(page(*of)) }],
         ApiCmd::Artist(a) => {
             let n = (0..ARTISTS.len()).find(|n| id(3, *n) == *a).unwrap_or(0);
-            let albums = (0..7).map(|i| Item { sub: (2025 - i).to_string().into(), ..item(Kind::Album, n + i * 3) }).collect();
-            vec![ApiEvent::Artist { id: *a, page: Ok(ArtistPage { name: ARTISTS[n].into(), covers: covers(40 + n), albums }) }]
+            let albums =
+                (0..7).map(|i| Item { sub: (2025 - i).to_string().into(), ..item(Kind::Album, n + i * 3) }).collect();
+            vec![ApiEvent::Artist {
+                id: *a,
+                page: Ok(ArtistPage { name: ARTISTS[n].into(), covers: covers(40 + n), albums }),
+            }]
         }
         ApiCmd::Search { query, offset } => {
             let q = query.to_lowercase();
@@ -118,7 +204,13 @@ pub fn answer(cmd: &ApiCmd) -> Vec<ApiEvent> {
         }
         ApiCmd::Devices => vec![ApiEvent::Devices(Ok(vec![
             Device { id: "1".into(), name: text::APP.into(), kind: "computer".into(), active: true, volume: Some(60) },
-            Device { id: "2".into(), name: "Küchenradio".into(), kind: "speaker".into(), active: false, volume: Some(35) },
+            Device {
+                id: "2".into(),
+                name: "Küchenradio".into(),
+                kind: "speaker".into(),
+                active: false,
+                volume: Some(35),
+            },
             Device { id: "3".into(), name: "Telefon".into(), kind: "smartphone".into(), active: false, volume: None },
         ]))],
         _ => Vec::new(),
@@ -130,7 +222,9 @@ pub fn lyrics(t: &Track) -> Lyrics {
         2 => Lyrics::Instrumental,
         3 => Lyrics::Plain(LINES.join("\n").into()),
         _ => Lyrics::Synced(
-            (0..42).map(|i| LyricLine { at_ms: 6_000 + i as u32 * 3_900, text: LINES[i % LINES.len()].into() }).collect(),
+            (0..42)
+                .map(|i| LyricLine { at_ms: 6_000 + i as u32 * 3_900, text: LINES[i % LINES.len()].into() })
+                .collect(),
         ),
     }
 }

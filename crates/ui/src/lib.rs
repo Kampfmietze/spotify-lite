@@ -111,9 +111,19 @@ pub fn layout(ctx: &Context, window: Rect, store: &Store) -> Layout {
     let none = Rect::NOTHING;
     if store.setup.is_some() {
         let content = Rect::from_min_max(pos2(window.left() + g, top), window.max - Vec2::splat(g));
-        return Layout { window, library: none, content, side: none, player: none, cover: none, narrow_library: false, side_t: 0.0 };
+        return Layout {
+            window,
+            library: none,
+            content,
+            side: none,
+            player: none,
+            cover: none,
+            narrow_library: false,
+            side_t: 0.0,
+        };
     }
-    let player = Rect::from_min_max(pos2(window.left() + g, window.bottom() - g - style::PLAYER_H), window.max - Vec2::splat(g));
+    let player =
+        Rect::from_min_max(pos2(window.left() + g, window.bottom() - g - style::PLAYER_H), window.max - Vec2::splat(g));
     let bottom = player.top() - style::GAP_PLAYER;
     let narrow = window.width() < style::BP_LIBRARY;
     let lw = if narrow { style::LIBRARY_W_SMALL } else { style::LIBRARY_W };
@@ -127,7 +137,10 @@ pub fn layout(ctx: &Context, window: Rect, store: &Store) -> Layout {
         // Erst wird Platz gemacht, dabei gleitet die Scheibe die letzten 24 Punkte ein.
         let x = right - style::NOW_W + (1.0 - t) * style::PANE_SLIDE;
         let split = right - (style::NOW_W + g) * t;
-        (Rect::from_min_max(pos2(left, top), pos2(split, bottom)), Rect::from_min_max(pos2(x.max(split + g), top), pos2(right, bottom)))
+        (
+            Rect::from_min_max(pos2(left, top), pos2(split, bottom)),
+            Rect::from_min_max(pos2(x.max(split + g), top), pos2(right, bottom)),
+        )
     } else {
         (Rect::from_min_max(pos2(left, top), pos2(right, bottom)), none)
     };
@@ -216,14 +229,18 @@ fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[sai
         let id = id.with(i);
         widgets::faded(ui, id, r, 1.0, |ui| {
             let resp = ui.interact(r, id.with("tile"), egui::Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {}", it.name, it.sub)));
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}, {}", it.name, it.sub))
+            });
             widgets::state_fill(ui, &resp, r.expand(6.0), 8.0, false);
             widgets::focus_ring(ui, &resp, r.expand(6.0), 8.0, cx.accent);
             let c = Rect::from_min_size(r.min, Vec2::splat(g.tile));
             // Cover bleiben unangetastet, erst ganz am Rand blenden sie als Ganzes mit aus.
             let edge = Rect::from_min_max(c.min, pos2(c.right(), c.top() + 40.0));
             let low = Rect::from_min_max(pos2(c.left(), c.bottom() - 40.0), c.max);
-            widgets::faded(ui, id.with("c"), c, a.fade(edge).max(a.fade(low)), |ui| widgets::cover(ui, c, &it.covers, cx));
+            widgets::faded(ui, id.with("c"), c, a.fade(edge).max(a.fade(low)), |ui| {
+                widgets::cover(ui, c, &it.covers, cx)
+            });
             let y = c.bottom() + 8.0;
             let label = Rect::from_min_size(pos2(r.left(), y), vec2(g.tile, 38.0));
             ui.multiply_opacity(a.fade(label));

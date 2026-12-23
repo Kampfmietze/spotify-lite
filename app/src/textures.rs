@@ -76,7 +76,8 @@ impl CoverSource for Textures {
         }
         if let Some(n) = demo_number(url) {
             let side = usize::from(px);
-            let rgba: Vec<u8> = demo::cover_rgb(n, side).chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
+            let rgba: Vec<u8> =
+                demo::cover_rgb(n, side).chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
             self.upload(url.into(), px, [side, side], &rgba);
             return self.lru.get(url, px).map(|t| (t.id(), t.resolution_vec2()));
         }

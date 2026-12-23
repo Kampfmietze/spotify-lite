@@ -27,12 +27,15 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     for (i, (g, label, a)) in caption.into_iter().enumerate() {
         let c = pos2(bar.right() - 30.0 - i as f32 * 44.0, y);
         let r = Rect::from_center_size(c, vec2(44.0, 32.0));
-        if widgets::icon_button(ui, Id::unique(("caption", i)), r, &Icon::new(g, label).size(16.0), cx.accent).clicked() {
+        if widgets::icon_button(ui, Id::unique(("caption", i)), r, &Icon::new(g, label).size(16.0), cx.accent).clicked()
+        {
             cx.act(a);
         }
     }
     let palette = Icon::new(icon::PALETTE, text::COLORS).on(cx.store.color_panel);
-    if widgets::icon_button(ui, Id::unique("palette"), square(pos2(bar.right() - 162.0, y), 32.0), &palette, cx.accent).clicked() {
+    if widgets::icon_button(ui, Id::unique("palette"), square(pos2(bar.right() - 162.0, y), 32.0), &palette, cx.accent)
+        .clicked()
+    {
         cx.act(Action::ToggleColorPanel);
     }
     if cx.store.setup.is_some() {
@@ -45,12 +48,16 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     ];
     for (i, (g, label, enabled, a)) in nav.into_iter().enumerate() {
         let r = square(pos2(bar.left() + 28.0 + i as f32 * 36.0, y), 32.0);
-        if widgets::icon_button(ui, Id::unique(("nav", i)), r, &Icon::new(g, label).enabled(enabled), cx.accent).clicked() {
+        if widgets::icon_button(ui, Id::unique(("nav", i)), r, &Icon::new(g, label).enabled(enabled), cx.accent)
+            .clicked()
+        {
             cx.act(a);
         }
     }
     let home = Icon::new(icon::HOUSE, text::HOME).on(cx.store.route == Route::Home && !cx.store.lyrics_big);
-    if widgets::icon_button(ui, Id::unique("home"), square(pos2(bar.left() + 104.0, y), 32.0), &home, cx.accent).clicked() {
+    if widgets::icon_button(ui, Id::unique("home"), square(pos2(bar.left() + 104.0, y), 32.0), &home, cx.accent)
+        .clicked()
+    {
         cx.act(Action::Go(Route::Home));
     }
     // Suchfeld in der Mitte, weicht den Knöpfen aus
@@ -155,7 +162,9 @@ pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                         if let Some((label, a)) = action {
                             let g = widgets::galley(ui.painter(), &label, style::BODY_STRONG, ink(1.0), 200.0);
                             let (rect, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                            if widgets::link(ui, id.with("act"), rect.min, &label, style::BODY_STRONG, 1.0, 200.0, cx).clicked() {
+                            if widgets::link(ui, id.with("act"), rect.min, &label, style::BODY_STRONG, 1.0, 200.0, cx)
+                                .clicked()
+                            {
                                 cx.act(a);
                                 if let Some(i) = index {
                                     cx.act(Action::DismissNotice(i));
@@ -183,34 +192,49 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let needs_text = !matches!(d.kind, DialogKind::DeletePlaylist(_));
     let mut keep = true;
     let size = vec2(360.0, if needs_text { 152.0 } else { 104.0 });
-    let r = egui::Area::new(Id::unique("dialog")).order(Order::Foreground).fixed_pos(l.window.center() - size / 2.0).show(ui.ctx(), |ui| {
-        let r = Rect::from_min_size(l.window.center() - size / 2.0, size);
-        ui.allocate_rect(r, Sense::click());
-        ui.painter().add(egui::Frame::popup(ui.style()).shadow.as_shape(r, style::POPUP_RADIUS));
-        ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&cx.store.palette));
-        widgets::text(ui.painter(), r.min + vec2(16.0, 14.0), title, style::PANE_TITLE, 1.0, size.x - 32.0);
-        let mut submit = false;
-        if needs_text {
-            let f = Rect::from_min_size(r.min + vec2(16.0, 50.0), vec2(size.x - 32.0, 36.0));
-            let hint = if matches!(d.kind, DialogKind::SaveCombo | DialogKind::RenameCombo(_)) { text::COMBO_NAME } else { text::PLAYLIST_NAME };
-            let e = widgets::field(ui, Id::unique("dialog-text"), f, &mut d.text, hint, None, false, cx);
-            if d.fresh {
-                e.request_focus();
+    let r = egui::Area::new(Id::unique("dialog"))
+        .order(Order::Foreground)
+        .fixed_pos(l.window.center() - size / 2.0)
+        .show(ui.ctx(), |ui| {
+            let r = Rect::from_min_size(l.window.center() - size / 2.0, size);
+            ui.allocate_rect(r, Sense::click());
+            ui.painter().add(egui::Frame::popup(ui.style()).shadow.as_shape(r, style::POPUP_RADIUS));
+            ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&cx.store.palette));
+            widgets::text(ui.painter(), r.min + vec2(16.0, 14.0), title, style::PANE_TITLE, 1.0, size.x - 32.0);
+            let mut submit = false;
+            if needs_text {
+                let f = Rect::from_min_size(r.min + vec2(16.0, 50.0), vec2(size.x - 32.0, 36.0));
+                let hint = if matches!(d.kind, DialogKind::SaveCombo | DialogKind::RenameCombo(_)) {
+                    text::COMBO_NAME
+                } else {
+                    text::PLAYLIST_NAME
+                };
+                let e = widgets::field(ui, Id::unique("dialog-text"), f, &mut d.text, hint, None, false, cx);
+                if d.fresh {
+                    e.request_focus();
+                }
+                submit = e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             }
-            submit = e.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        }
-        let by = r.bottom() - 48.0;
-        let name = d.text.trim().to_owned();
-        let ready = !needs_text || !name.is_empty();
-        let b = widgets::button(ui, Id::unique("dialog-ok"), pos2(r.left() + 16.0, by), ok, true, ready, cx);
-        let c = widgets::button(ui, Id::unique("dialog-no"), pos2(b.rect.right() + 8.0, by), text::CANCEL, false, true, cx);
-        if ready && (b.clicked() || submit) {
-            keep = false;
-            finish(&d.kind, name, cx);
-        } else if c.clicked() {
-            keep = false;
-        }
-    });
+            let by = r.bottom() - 48.0;
+            let name = d.text.trim().to_owned();
+            let ready = !needs_text || !name.is_empty();
+            let b = widgets::button(ui, Id::unique("dialog-ok"), pos2(r.left() + 16.0, by), ok, true, ready, cx);
+            let c = widgets::button(
+                ui,
+                Id::unique("dialog-no"),
+                pos2(b.rect.right() + 8.0, by),
+                text::CANCEL,
+                false,
+                true,
+                cx,
+            );
+            if ready && (b.clicked() || submit) {
+                keep = false;
+                finish(&d.kind, name, cx);
+            } else if c.clicked() {
+                keep = false;
+            }
+        });
     if !d.fresh && r.response.clicked_elsewhere() {
         keep = false;
     }
@@ -245,7 +269,8 @@ pub fn drag_label(ui: &Ui, cx: &Cx<'_>) {
     }
     let Some(p) = ui.ctx().pointer_hover_pos() else { return };
     let painter = ui.ctx().layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("drag-label")));
-    let g = widgets::galley(&painter, &text::track_count(cx.view.dragging.max(1) as u32), style::SMALL, ink(1.0), 200.0);
+    let g =
+        widgets::galley(&painter, &text::track_count(cx.view.dragging.max(1) as u32), style::SMALL, ink(1.0), 200.0);
     let at: Pos2 = p + vec2(14.0, 10.0);
     let r = Rect::from_min_size(at, g.size() + vec2(16.0, 8.0));
     painter.rect_filled(r, 6.0, widgets::popup_fill(&cx.store.palette));

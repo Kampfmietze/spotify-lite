@@ -18,7 +18,13 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     };
     let recent = &h.recent[..h.recent.len().min(6)];
     if recent.is_empty() && h.top_artists.is_empty() && h.top_tracks.is_empty() {
-        widgets::empty(ui, pane.min + Vec2::splat(style::S24), pane.width() - 48.0, Some(icon::MUSIC_NOTES), text::EMPTY_HOME);
+        widgets::empty(
+            ui,
+            pane.min + Vec2::splat(style::S24),
+            pane.width() - 48.0,
+            Some(icon::MUSIC_NOTES),
+            text::EMPTY_HOME,
+        );
         return;
     }
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 128.0);
@@ -29,7 +35,14 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     widgets::scroll(ui, Id::unique("home-page"), pane, height, |ui, a| {
         let x = a.left() + style::S24;
         let mut y = a.top + style::S24;
-        let list = |key: &str, tracks| List { key: Id::unique(key), tracks, context: None, covers: true, album: true, playlist: None };
+        let list = |key: &str, tracks| List {
+            key: Id::unique(key),
+            tracks,
+            context: None,
+            covers: true,
+            album: true,
+            playlist: None,
+        };
         if !recent.is_empty() {
             section(ui, a, pos2(x, y), text::RECENT);
             tracks::rows(ui, a, y + SECTION, &list("recent", recent), cx);
@@ -64,27 +77,59 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: saite_core::Id, cx: &mut Cx<'_>) {
     };
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 144.0);
     let head = 24.0 + 160.0 + style::S32;
-    widgets::scroll(ui, Id::unique(("artist-page", id)), pane, head + SECTION + g.height(p.albums.len()) + style::S24, |ui, a| {
-        let o = pos2(a.left() + style::S24, a.top + style::S24);
-        if o.y + 160.0 > a.view.top() {
-            widgets::cover(ui, Rect::from_min_size(o, Vec2::splat(160.0)), &p.covers, cx);
-            let x = o.x + 184.0;
-            widgets::text_tip(ui, Id::unique("artist-title"), pos2(x, o.y + 40.0), &p.name, style::PAGE_TITLE, 1.0, a.width() - 48.0 - 184.0);
-            let ctx = Context::Uri(uri);
-            let here = store.playback.context == Some(ctx);
-            let playing = here && store.playback.playing();
-            let label = if playing { text::PAUSE } else { text::PLAY };
-            if widgets::play_button(ui, Id::unique("artist-play"), pos2(x + 24.0, o.y + 130.0), 48.0, playing, label, cx).clicked() {
-                cx.act(if here { Action::TogglePlay } else { Action::PlayContext(ctx, None) });
+    widgets::scroll(
+        ui,
+        Id::unique(("artist-page", id)),
+        pane,
+        head + SECTION + g.height(p.albums.len()) + style::S24,
+        |ui, a| {
+            let o = pos2(a.left() + style::S24, a.top + style::S24);
+            if o.y + 160.0 > a.view.top() {
+                widgets::cover(ui, Rect::from_min_size(o, Vec2::splat(160.0)), &p.covers, cx);
+                let x = o.x + 184.0;
+                widgets::text_tip(
+                    ui,
+                    Id::unique("artist-title"),
+                    pos2(x, o.y + 40.0),
+                    &p.name,
+                    style::PAGE_TITLE,
+                    1.0,
+                    a.width() - 48.0 - 184.0,
+                );
+                let ctx = Context::Uri(uri);
+                let here = store.playback.context == Some(ctx);
+                let playing = here && store.playback.playing();
+                let label = if playing { text::PAUSE } else { text::PLAY };
+                if widgets::play_button(
+                    ui,
+                    Id::unique("artist-play"),
+                    pos2(x + 24.0, o.y + 130.0),
+                    48.0,
+                    playing,
+                    label,
+                    cx,
+                )
+                .clicked()
+                {
+                    cx.act(if here { Action::TogglePlay } else { Action::PlayContext(ctx, None) });
+                }
+                let saved = store.saved.contains(&uri) || crate::library::in_library(cx, uri);
+                let i = Icon::new(icon::HEART, if saved { text::UNSAVE } else { text::SAVE_ITEM }).size(22.0).on(saved);
+                if widgets::icon_button(
+                    ui,
+                    Id::unique("artist-heart"),
+                    square(pos2(x + 76.0, o.y + 130.0), 36.0),
+                    &i,
+                    cx.accent,
+                )
+                .clicked()
+                {
+                    cx.act(Action::SetSaved(vec![uri], !saved));
+                }
             }
-            let saved = store.saved.contains(&uri) || crate::library::in_library(cx, uri);
-            let i = Icon::new(icon::HEART, if saved { text::UNSAVE } else { text::SAVE_ITEM }).size(22.0).on(saved);
-            if widgets::icon_button(ui, Id::unique("artist-heart"), square(pos2(x + 76.0, o.y + 130.0), 36.0), &i, cx.accent).clicked() {
-                cx.act(Action::SetSaved(vec![uri], !saved));
-            }
-        }
-        let y = a.top + head;
-        section(ui, a, pos2(o.x, y), text::ALBUMS);
-        crate::tiles(ui, Id::unique("artist-albums"), a, y + SECTION, &g, &p.albums, cx);
-    });
+            let y = a.top + head;
+            section(ui, a, pos2(o.x, y), text::ALBUMS);
+            crate::tiles(ui, Id::unique("artist-albums"), a, y + SECTION, &g, &p.albums, cx);
+        },
+    );
 }

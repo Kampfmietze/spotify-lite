@@ -76,8 +76,7 @@ pub fn galley(p: &Painter, s: &str, t: Type, c: Color32, width: f32) -> Arc<Gall
     p.layout_job(job(s, t, c, width, 1))
 }
 pub fn job(s: &str, t: Type, c: Color32, width: f32, rows: usize) -> LayoutJob {
-    let family =
-        if t.weight >= 600.0 { FontFamily::Name(FONT_STRONG.into()) } else { FontFamily::Proportional };
+    let family = if t.weight >= 600.0 { FontFamily::Name(FONT_STRONG.into()) } else { FontFamily::Proportional };
     let f = TextFormat {
         font_id: FontId::new(t.size, family),
         line_height: Some(t.line),
@@ -234,7 +233,13 @@ pub fn button(ui: &Ui, id: Id, at: Pos2, label: &str, strong: bool, enabled: boo
     let r = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     info(&r, Role::Button, enabled, label);
     if strong && enabled {
-        let a = if r.is_pointer_button_down_on() { 0.84 } else if r.hovered() { 1.0 } else { 0.94 };
+        let a = if r.is_pointer_button_down_on() {
+            0.84
+        } else if r.hovered() {
+            1.0
+        } else {
+            0.94
+        };
         ui.painter().rect_filled(rect, 6.0, ink(a));
     } else {
         ui.painter().rect_filled(rect, 6.0, white(style::FILL_HOVER));
@@ -303,7 +308,8 @@ pub fn slider(
             m.set_focus_lock_filter(id, egui::EventFilter { horizontal_arrows: true, ..Default::default() });
         });
         let d = ui.input(|i| {
-            f32::from(i.num_presses(egui::Key::ArrowRight) as i16) - f32::from(i.num_presses(egui::Key::ArrowLeft) as i16)
+            f32::from(i.num_presses(egui::Key::ArrowRight) as i16)
+                - f32::from(i.num_presses(egui::Key::ArrowLeft) as i16)
         });
         if d != 0.0 {
             new = Some((s.value + d * s.step).clamp(0.0, 1.0));
@@ -340,7 +346,16 @@ pub fn wheel_steps(ui: &Ui) -> i32 {
 
 /// Eingabefeld auf dunkler Fläche.
 #[allow(clippy::too_many_arguments)]
-pub fn field(ui: &mut Ui, id: Id, rect: Rect, value: &mut String, hint: &str, icon: Option<&str>, secret: bool, cx: &Cx<'_>) -> Response {
+pub fn field(
+    ui: &mut Ui,
+    id: Id,
+    rect: Rect,
+    value: &mut String,
+    hint: &str,
+    icon: Option<&str>,
+    secret: bool,
+    cx: &Cx<'_>,
+) -> Response {
     ui.painter().rect_filled(rect, 6.0, Color32::BLACK.gamma_multiply(style::FILL_INPUT));
     let mut inner = rect.shrink2(vec2(style::S12, 0.0));
     if let Some(g) = icon {
@@ -350,7 +365,14 @@ pub fn field(ui: &mut Ui, id: Id, rect: Rect, value: &mut String, hint: &str, ic
     // Den Hinweis zeichnen wir selbst: egui würde ihn sonst in seiner eigenen Grauabstufung setzen.
     if value.is_empty() {
         let h = style::BODY.line;
-        text(ui.painter(), pos2(inner.left(), rect.center().y - h / 2.0), hint, style::BODY, style::TEXT_DIM, inner.width());
+        text(
+            ui.painter(),
+            pos2(inner.left(), rect.center().y - h / 2.0),
+            hint,
+            style::BODY,
+            style::TEXT_DIM,
+            inner.width(),
+        );
     }
     let edit = egui::TextEdit::singleline(value)
         .id(id)
@@ -385,7 +407,14 @@ pub fn cover(ui: &Ui, rect: Rect, covers: &Covers, cx: &mut Cx<'_>) {
         egui::Image::new((tex, r.size())).corner_radius(radius).paint_at(ui, r);
     } else {
         ui.painter().rect_filled(rect, radius, white(0.05));
-        glyph(ui.painter(), rect.center(), crate::icon::MUSIC_NOTES, (rect.width() * 0.36).min(48.0), false, ink(style::TEXT_DISABLED));
+        glyph(
+            ui.painter(),
+            rect.center(),
+            crate::icon::MUSIC_NOTES,
+            (rect.width() * 0.36).min(48.0),
+            false,
+            ink(style::TEXT_DISABLED),
+        );
     }
 }
 
@@ -435,7 +464,12 @@ pub fn scroll<R>(ui: &mut Ui, id: Id, rect: Rect, height: f32, content: impl FnO
                 ui.set_height(height);
                 ui.set_width(rect.width());
                 let max = (height - rect.height()).max(0.0);
-                let a = Area { top: rect.top() - vp.top(), view: rect, at_top: vp.top() < 1.0, at_bottom: vp.top() > max - 1.0 };
+                let a = Area {
+                    top: rect.top() - vp.top(),
+                    view: rect,
+                    at_top: vp.top() < 1.0,
+                    at_bottom: vp.top() > max - 1.0,
+                };
                 content(ui, a)
             })
             .inner
@@ -457,24 +491,29 @@ pub fn context_menu(r: &Response, cx: &mut Cx<'_>, f: impl FnOnce(&mut Ui, &mut 
     if opened {
         cx.view.menu_picks_playlist = false;
     }
-    Popup::context_menu(r)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(232.0)
-        .show(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            ui.set_width(232.0);
-            f(ui, cx);
-        });
+    Popup::context_menu(r).close_behavior(PopupCloseBehavior::CloseOnClickOutside).width(232.0).show(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        ui.set_width(232.0);
+        f(ui, cx);
+    });
 }
 pub fn menu_item(ui: &mut Ui, label: &str, enabled: bool, cx: &Cx<'_>) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::S32), Sense::hover());
-    let r = ui.interact(rect, ui.scope_id().with(("menu", label)), if enabled { Sense::click() } else { Sense::hover() });
+    let r =
+        ui.interact(rect, ui.scope_id().with(("menu", label)), if enabled { Sense::click() } else { Sense::hover() });
     info(&r, Role::Button, enabled, label);
     if enabled {
         state_fill(ui, &r, rect, 4.0, false);
     }
     let a = if enabled { 1.0 } else { style::TEXT_DISABLED };
-    text(ui.painter(), pos2(rect.left() + style::S12, rect.top() + 6.0), label, style::BODY, a, rect.width() - style::S24);
+    text(
+        ui.painter(),
+        pos2(rect.left() + style::S12, rect.top() + 6.0),
+        label,
+        style::BODY,
+        a,
+        rect.width() - style::S24,
+    );
     focus_ring(ui, &r, rect, 4.0, cx.accent);
     r.clicked()
 }

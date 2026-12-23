@@ -17,24 +17,39 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
     let mut top = pane.top() + style::S12;
     if narrow {
         let plus = square(pos2(pane.center().x, top + 16.0), 32.0);
-        if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent).clicked() {
+        if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent)
+            .clicked()
+        {
             frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
         }
         top += 40.0;
     } else {
         widgets::text(ui.painter(), pos2(pane.left() + 16.0, top + 4.0), text::LIBRARY, style::PANE_TITLE, 1.0, 180.0);
         let plus = square(pos2(pane.right() - 28.0, top + 16.0), 32.0);
-        if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent).clicked() {
+        if widgets::icon_button(ui, Id::unique("lib-new"), plus, &Icon::new(icon::PLUS, text::NEW_PLAYLIST), cx.accent)
+            .clicked()
+        {
             frame::open_dialog(cx, DialogKind::NewPlaylist, String::new());
         }
         top += 40.0;
         let f = Rect::from_min_size(pos2(pane.left() + 12.0, top), vec2(pane.width() - 24.0, 32.0));
         let mut s = std::mem::take(&mut cx.view.lib_filter);
-        widgets::field(ui, Id::unique("lib-filter"), f, &mut s, text::FILTER_HINT, Some(icon::MAGNIFYING_GLASS), false, cx);
+        widgets::field(
+            ui,
+            Id::unique("lib-filter"),
+            f,
+            &mut s,
+            text::FILTER_HINT,
+            Some(icon::MAGNIFYING_GLASS),
+            false,
+            cx,
+        );
         cx.view.lib_filter = s;
         top += 40.0;
         let mut x = pane.left() + 8.0;
-        for (k, label) in [(Kind::Playlist, text::PLAYLISTS), (Kind::Album, text::ALBUMS), (Kind::Artist, text::ARTISTS)] {
+        for (k, label) in
+            [(Kind::Playlist, text::PLAYLISTS), (Kind::Album, text::ALBUMS), (Kind::Artist, text::ARTISTS)]
+        {
             let on = cx.view.lib_kind == Some(k);
             let r = widgets::chip(ui, Id::unique(("lib-kind", label)), pos2(x, top), label, on, cx);
             if r.clicked() {
@@ -50,21 +65,33 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
         Load::Ready(l) => l,
         Load::Failed(f) => {
             if !narrow {
-                widgets::empty(ui, list.min + vec2(16.0, 12.0), pane.width() - 32.0, Some(icon::WARNING_CIRCLE), &text::fault(f));
+                widgets::empty(
+                    ui,
+                    list.min + vec2(16.0, 12.0),
+                    pane.width() - 32.0,
+                    Some(icon::WARNING_CIRCLE),
+                    &text::fault(f),
+                );
             }
             return;
         }
         _ => {
             for i in 0..6 {
                 let y = list.top() + i as f32 * style::LIBRARY_ROW_H + 8.0;
-                ui.painter().rect_filled(Rect::from_min_size(pos2(list.left() + 16.0, y), Vec2::splat(40.0)), 4.0, white(0.04));
+                ui.painter().rect_filled(
+                    Rect::from_min_size(pos2(list.left() + 16.0, y), Vec2::splat(40.0)),
+                    4.0,
+                    white(0.04),
+                );
             }
             return;
         }
     };
     let needle = if narrow { String::new() } else { cx.view.lib_filter.trim().to_lowercase() };
     let kind = if narrow { None } else { cx.view.lib_kind };
-    let fits = |i: &&Item| needle.is_empty() || i.name.to_lowercase().contains(&needle) || i.sub.to_lowercase().contains(&needle);
+    let fits = |i: &&Item| {
+        needle.is_empty() || i.name.to_lowercase().contains(&needle) || i.sub.to_lowercase().contains(&needle)
+    };
     let wants = |k| kind.is_none_or(|w| w == k);
     let mut items: Vec<Option<&Item>> = Vec::new();
     if wants(Kind::Playlist) && (needle.is_empty() || text::LIKED.to_lowercase().contains(&needle)) {
@@ -95,7 +122,13 @@ fn row(ui: &mut Ui, id: Id, r: Rect, item: Option<&Item>, narrow: bool, cx: &mut
     let route = item.map_or(Route::Tracks(Context::Liked), |i| route_of(i.uri));
     let inner = r.shrink2(vec2(8.0, 2.0));
     let resp = ui.interact(inner, id.with("r"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if sub.is_empty() { name.to_owned() } else { format!("{name}, {sub}") }));
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            if sub.is_empty() { name.to_owned() } else { format!("{name}, {sub}") },
+        )
+    });
     // Eigene Playlists nehmen gezogene Titel an.
     let target = item.filter(|i| i.editable && i.uri.kind == Kind::Playlist);
     if let Some(t) = target {

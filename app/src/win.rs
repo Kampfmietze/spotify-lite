@@ -3,8 +3,8 @@ use windows_sys::Win32::{
     Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, POINT, RECT},
     System::Threading::CreateMutexW,
     UI::WindowsAndMessaging::{
-        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SetForegroundWindow,
-        ShowWindow, SystemParametersInfoW, WindowFromPoint,
+        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, SPI_GETCLIENTAREAANIMATION, SW_RESTORE,
+        SetForegroundWindow, ShowWindow, SystemParametersInfoW, WindowFromPoint,
     },
 };
 

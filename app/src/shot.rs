@@ -114,7 +114,10 @@ impl Args {
                 // cover0 … cover19: laufender Titel mit diesem Cover
                 let n: usize = v[5..].parse().unwrap_or(0);
                 let mut t = (*demo::track(n)).clone();
-                t.album = Arc::new(AlbumRef { covers: Covers(Box::new([Cover { px: 640, url: format!("demo:{n}").into() }])), ..(*t.album).clone() });
+                t.album = Arc::new(AlbumRef {
+                    covers: Covers(Box::new([Cover { px: 640, url: format!("demo:{n}").into() }])),
+                    ..(*t.album).clone()
+                });
                 l.store.playback.track = Some(Arc::new(t));
             }
             _ => {}
@@ -123,7 +126,14 @@ impl Args {
         if l.store.playback.playing() {
             l.store.playback.anchor = Anchor { position_ms: now, timestamp_ms: t0, speed: 1.0 };
         }
-        Some(Shot { file, now_ms: t0, n: 0, zoom: self.zoom.unwrap_or(1.0), mouse: self.mouse.clone(), done: Arc::default() })
+        Some(Shot {
+            file,
+            now_ms: t0,
+            n: 0,
+            zoom: self.zoom.unwrap_or(1.0),
+            mouse: self.mouse.clone(),
+            done: Arc::default(),
+        })
     }
 }
 
@@ -159,7 +169,8 @@ impl Shot {
             let (file, done) = (self.file.clone(), self.done.clone());
             ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
                 let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| [c.r(), c.g(), c.b(), 255]).collect();
-                let r = image::save_buffer(&file, &rgba, img.width() as u32, img.height() as u32, image::ColorType::Rgba8);
+                let r =
+                    image::save_buffer(&file, &rgba, img.width() as u32, img.height() as u32, image::ColorType::Rgba8);
                 if let Err(e) = r {
                     eprintln!("{e}");
                 }

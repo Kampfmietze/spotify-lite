@@ -37,7 +37,9 @@ pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     widgets::text_tip(ui, Id::unique("now-title"), pos2(x, y), &t.name, style::SECTION, 1.0, w - 40.0);
     let saved = store.saved.contains(&t.uri());
     let i = Icon::new(icon::HEART, if saved { text::UNLIKE } else { text::LIKE }).on(saved);
-    if widgets::icon_button(ui, Id::unique("now-heart"), square(pos2(x + w - 14.0, y + 22.0), 36.0), &i, cx.accent).clicked() {
+    if widgets::icon_button(ui, Id::unique("now-heart"), square(pos2(x + w - 14.0, y + 22.0), 36.0), &i, cx.accent)
+        .clicked()
+    {
         cx.act(Action::SetSaved(vec![t.uri()], !saved));
     }
     tracks::artists(ui, Id::unique("now-artists"), pos2(x, y + 27.0), t, style::BODY, style::TEXT_DIM, w - 40.0, cx);
@@ -57,7 +59,18 @@ fn credit(ui: &Ui, at: egui::Pos2, w: f32, uri: Uri, cx: &mut Cx<'_>) {
         widgets::text(ui.painter(), at + vec2(0.0, 2.0), text::SPOTIFY_CREDIT, style::TINY, style::TEXT_DIM, w - 120.0);
     }
     let g = widgets::galley(ui.painter(), text::OPEN_IN_SPOTIFY, style::TINY, widgets::ink(1.0), 140.0).size().x;
-    if widgets::link(ui, Id::unique("now-open"), pos2(at.x + w - g, at.y + 2.0), text::OPEN_IN_SPOTIFY, style::TINY, 1.0, 140.0, cx).clicked() {
+    if widgets::link(
+        ui,
+        Id::unique("now-open"),
+        pos2(at.x + w - g, at.y + 2.0),
+        text::OPEN_IN_SPOTIFY,
+        style::TINY,
+        1.0,
+        140.0,
+        cx,
+    )
+    .clicked()
+    {
         cx.act(Action::OpenInSpotify(uri));
     }
 }
@@ -68,15 +81,40 @@ pub fn lyrics_big(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let mut y = pane.top() + style::S24;
     let x = pane.left() + pad;
     let close = square(pos2(pane.right() - 32.0, pane.top() + 32.0), 32.0);
-    if widgets::icon_button(ui, Id::unique("lyrics-close"), close, &Icon::new(icon::X, text::CLOSE).size(18.0), cx.accent).clicked() {
+    if widgets::icon_button(
+        ui,
+        Id::unique("lyrics-close"),
+        close,
+        &Icon::new(icon::X, text::CLOSE).size(18.0),
+        cx.accent,
+    )
+    .clicked()
+    {
         cx.act(Action::ToggleLyrics);
     }
     if let Some(t) = &store.playback.track {
         let c = Rect::from_min_size(pos2(x, y), Vec2::splat(56.0));
         widgets::cover(ui, c, &t.album.covers, cx);
         let w = pane.right() - c.right() - 80.0;
-        widgets::text_tip(ui, Id::unique("lyrics-title"), pos2(c.right() + 16.0, y + 4.0), &t.name, style::SECTION, 1.0, w);
-        tracks::artists(ui, Id::unique("lyrics-artists"), pos2(c.right() + 16.0, y + 32.0), t, style::BODY, style::TEXT_DIM, w, cx);
+        widgets::text_tip(
+            ui,
+            Id::unique("lyrics-title"),
+            pos2(c.right() + 16.0, y + 4.0),
+            &t.name,
+            style::SECTION,
+            1.0,
+            w,
+        );
+        tracks::artists(
+            ui,
+            Id::unique("lyrics-artists"),
+            pos2(c.right() + 16.0, y + 32.0),
+            t,
+            style::BODY,
+            style::TEXT_DIM,
+            w,
+            cx,
+        );
         y += 56.0 + style::S16;
     } else {
         widgets::empty(ui, pos2(x, y), pane.width() - 2.0 * pad, Some(icon::MUSIC_NOTES), text::NOTHING_PLAYING);
@@ -91,7 +129,14 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
     let src_h = 24.0;
     let body = Rect::from_min_max(area.min, area.max - vec2(0.0, src_h));
     let quiet = |ui: &Ui, s: &str| {
-        widgets::paragraph(ui.painter(), body.min + vec2(0.0, 8.0), s, style::BODY, style::TEXT_DIM, body.width().min(420.0));
+        widgets::paragraph(
+            ui.painter(),
+            body.min + vec2(0.0, 8.0),
+            s,
+            style::BODY,
+            style::TEXT_DIM,
+            body.width().min(420.0),
+        );
     };
     match &store.lyrics {
         Load::Ready(Lyrics::Synced(l)) if !l.is_empty() => synced(ui, body, l, ty, big, cx),
@@ -100,17 +145,31 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
             let t = if big { style::SECTION } else { style::BODY };
             let g = ui.painter().layout_job(widgets::job(s, Type { weight: 400.0, ..t }, c, body.width(), usize::MAX));
             // Ein einziger Textblock kann zeilenweise nicht auslaufen, deshalb Zeile für Zeile.
-            widgets::scroll(ui, Id::unique(("plain", store.playback.track.as_ref().map(|t| t.id), big)), body, g.size().y + style::S24, |ui, a| {
-                let mut y = a.top;
-                for (i, line) in s.lines().enumerate() {
-                    let g = ui.painter().layout_job(widgets::job(line, Type { weight: 400.0, ..t }, c, body.width(), usize::MAX));
-                    let r = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), g.size().y.max(t.line)));
-                    if r.intersects(a.view) {
-                        widgets::faded(ui, Id::unique(("plain-line", i)), r, a.fade(r), |ui| ui.painter().galley(r.min, g, c));
+            widgets::scroll(
+                ui,
+                Id::unique(("plain", store.playback.track.as_ref().map(|t| t.id), big)),
+                body,
+                g.size().y + style::S24,
+                |ui, a| {
+                    let mut y = a.top;
+                    for (i, line) in s.lines().enumerate() {
+                        let g = ui.painter().layout_job(widgets::job(
+                            line,
+                            Type { weight: 400.0, ..t },
+                            c,
+                            body.width(),
+                            usize::MAX,
+                        ));
+                        let r = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), g.size().y.max(t.line)));
+                        if r.intersects(a.view) {
+                            widgets::faded(ui, Id::unique(("plain-line", i)), r, a.fade(r), |ui| {
+                                ui.painter().galley(r.min, g, c)
+                            });
+                        }
+                        y = r.bottom();
                     }
-                    y = r.bottom();
-                }
-            });
+                },
+            );
         }
         Load::Ready(Lyrics::Instrumental) => return quiet(ui, text::LYRICS_INSTRUMENTAL),
         Load::Ready(_) => return quiet(ui, text::LYRICS_MISSING),
@@ -118,7 +177,14 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
         Load::Loading => return quiet(ui, text::LOADING),
         Load::Idle => return,
     }
-    widgets::text(ui.painter(), pos2(area.left(), area.bottom() - 18.0), text::LYRICS_SOURCE, style::TINY, style::TEXT_DIM, 160.0);
+    widgets::text(
+        ui.painter(),
+        pos2(area.left(), area.bottom() - 18.0),
+        text::LYRICS_SOURCE,
+        style::TINY,
+        style::TEXT_DIM,
+        160.0,
+    );
 }
 
 fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx: &mut Cx<'_>) {
@@ -199,7 +265,8 @@ fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx:
     });
     if free && act.is_some() {
         let at = pos2(body.left(), body.bottom() - 40.0);
-        let g = widgets::galley(ui.painter(), text::LYRICS_FOLLOW, style::BODY, widgets::ink(1.0), 300.0).size().x + 32.0;
+        let g =
+            widgets::galley(ui.painter(), text::LYRICS_FOLLOW, style::BODY, widgets::ink(1.0), 300.0).size().x + 32.0;
         ui.painter().rect_filled(Rect::from_min_size(at, vec2(g, 32.0)), 6.0, widgets::popup_fill(&store.palette));
         if widgets::button(ui, Id::unique(("follow", big)), at, text::LYRICS_FOLLOW, false, true, cx).clicked() {
             cx.view.lyrics.free = false;
