@@ -13,6 +13,9 @@ pub struct Scenario {
     step: u32,
     frames: u32,
     slow: u32,
+    /// Sekunden ohne Bild, etwa weil das Fenster minimiert war. Solche Läufe zählen nicht.
+    hidden: f32,
+    done: bool,
     last_log: f32,
     last_cpu: f64,
     scrolling: bool,
@@ -20,13 +23,17 @@ pub struct Scenario {
 impl Scenario {
     pub fn new(minutes: f32) -> Self {
         demo::one_cover_per_track();
-        println!("Zeit s; privat MB; Cover MB; CPU % (ganzer Rechner); Bilder/s; Bilder > 25 ms; Schritt");
+        println!(
+            "Zeit s; privat MB; Cover MB; CPU % (ganzer Rechner); Bilder/s; Bilder > 25 ms; unsichtbar s; Schritt"
+        );
         Self {
             start: Instant::now(),
             music_s: minutes * 60.0,
             step: 0,
             frames: 0,
             slow: 0,
+            hidden: 0.0,
+            done: false,
             last_log: 0.0,
             last_cpu: win::cpu_seconds(),
             scrolling: false,
@@ -45,17 +52,24 @@ impl Scenario {
             });
         }
     }
+    /// Beim Schließen: Ein vorzeitiges Ende soll in der Messdatei stehen.
+    pub fn close(&self) {
+        if !self.done {
+            println!("ABGEBROCHEN nach {:.0} s: Fenster vorzeitig geschlossen", self.start.elapsed().as_secs_f32());
+        }
+    }
     fn log(&mut self, t: f32, textures: usize, what: &str) {
         let cpu = win::cpu_seconds();
         let span = (t - self.last_log).max(0.01);
         let cores = std::thread::available_parallelism().map_or(1.0, |n| n.get() as f64);
         println!(
-            "{t:.0}; {:.1}; {:.1}; {:.2}; {:.0}; {}; {what}",
+            "{t:.0}; {:.1}; {:.1}; {:.2}; {:.0}; {}; {:.0}; {what}",
             win::private_working_set() as f64 / 1048576.0,
             textures as f64 / 1048576.0,
             (cpu - self.last_cpu) / f64::from(span) / cores * 100.0,
             self.frames as f32 / span,
             self.slow,
+            self.hidden,
         );
         (self.last_log, self.last_cpu, self.frames, self.slow) = (t, cpu, 0, 0);
     }
@@ -63,6 +77,9 @@ impl Scenario {
     pub fn frame(&mut self, l: &mut Logic, textures: usize, dt: f32) -> bool {
         self.frames += 1;
         self.slow += u32::from(dt > 0.025);
+        if dt > 2.0 {
+            self.hidden += dt;
+        }
         let t = self.start.elapsed().as_secs_f32();
         let skips_at = 3.0 + 3.0 * SCROLL_S;
         let lyrics_at = skips_at + SKIPS as f32;
@@ -95,6 +112,7 @@ impl Scenario {
             17 => self.log(t, textures, "Übergang zur Pause"),
             18 => {
                 self.log(t, textures, "Pause, 10 s");
+                self.done = true;
                 return true;
             }
             _ => {}

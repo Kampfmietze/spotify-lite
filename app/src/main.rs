@@ -215,8 +215,21 @@ impl eframe::App for App {
         while let Ok(e) = self.events.try_recv() {
             self.logic.event(e);
         }
+        // In der Demo gibt es niemanden, der den nächsten Titel startet.
+        if self.logic.store.demo && self.shot.is_none() {
+            let p = &self.logic.store.playback;
+            if p.playing() && p.track.as_ref().is_some_and(|t| p.position_ms(now_ms()) >= u64::from(t.duration_ms)) {
+                self.logic.act(Action::Next);
+            }
+        }
         if let Some(t) = self.logic.tick() {
             ctx.request_repaint_after_secs(t);
+        }
+        // Langsamer Takt ohne Zeichnen: Kommt das Fenster zurück, während eframe es noch für minimiert hält,
+        // fordert sonst niemand mehr ein Bild an, und es bliebe stehen.
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if minimized || self.logic.store.playback.playing() {
+            ctx.request_repaint_after_secs(0.5);
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
@@ -237,13 +250,6 @@ impl eframe::App for App {
             self.logic.store.now_ms = now_ms();
             dt
         };
-        // In der Demo gibt es niemanden, der den nächsten Titel startet.
-        if self.logic.store.demo && self.shot.is_none() {
-            let p = &self.logic.store.playback;
-            if p.playing() && p.track.as_ref().is_some_and(|t| p.position_ms(now_ms()) >= u64::from(t.duration_ms)) {
-                self.logic.act(Action::Next);
-            }
-        }
         self.step_wave(dt);
         self.update_colors();
 
@@ -295,6 +301,9 @@ impl eframe::App for App {
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if let Some(s) = &self.scenario {
+            s.close();
+        }
         self.logic.flush();
         if let Some(b) = &mut self.logic.backend {
             b.shutdown();
