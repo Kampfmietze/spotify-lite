@@ -1,1 +1,310 @@
-fn main() {}
+//! Saite: Fenster, Zusammenbau, Bildtakt.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod backend;
+mod demo;
+mod fonts;
+mod install;
+mod logic;
+mod shot;
+mod textures;
+mod win;
+
+use backend::Backend;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use egui::ViewportBuilder;
+use logic::Logic;
+use saite_core::*;
+use saite_glass::{Change, Glass, Scene};
+use saite_levels::Wave;
+use saite_ui::{Cx, View};
+use std::{
+    sync::{Arc, mpsc},
+    time::{Duration, Instant},
+};
+use textures::Textures;
+
+struct App {
+    logic: Logic,
+    view: View,
+    glass: Glass,
+    textures: Textures,
+    events: mpsc::Receiver<Event>,
+    /// Nur in der Demo: die Formel ohne Mitschnitt
+    wave: Option<Wave>,
+    demo_t: f32,
+    feed: f32,
+    last: Instant,
+    hwnd: isize,
+    acrylic: bool,
+    wide_fonts: bool,
+    cover_url: String,
+    still_since: Instant,
+    slow_check: Instant,
+    covered: bool,
+    shot: Option<shot::Shot>,
+    out: Vec<Action>,
+    start: Instant,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>, args: shot::Args) -> Result<Self, String> {
+        let gl = cc.gl.as_ref().ok_or("OpenGL fehlt")?;
+        let hwnd = match cc.window_handle().map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+            _ => 0,
+        };
+        fonts::install(&cc.egui_ctx, false);
+        let mut settings = if args.demo { Settings::default() } else { Settings::load() };
+        args.apply(&mut settings);
+        let acrylic = args.shot.is_none() && window_vibrancy::apply_acrylic(cc, None).is_ok();
+        let (tx, events) = mpsc::channel();
+        let ctx = cc.egui_ctx.clone();
+        let sink: Sink = Arc::new(move |e| {
+            if tx.send(e).is_ok() {
+                ctx.request_repaint();
+            }
+        });
+        let backend = if args.demo { None } else { Some(Backend::start(&settings, sink, hwnd)?) };
+        let art = backend.as_ref().map(|b| {
+            let ctx = cc.egui_ctx.clone();
+            saite_artwork::Artwork::start(b.handle(), b.client.clone(), settings::local_dir().join("cache"), Arc::new(move || ctx.request_repaint()))
+        });
+        let mut store = Store::new(settings);
+        store.demo = args.demo;
+        store.animate = args.shot.is_some() || win::animations_on();
+        store.playback.volume = store.settings.volume;
+        let glass = Glass::new(gl, store.palette)?;
+        let mut logic = Logic::new(cc.egui_ctx.clone(), store, backend);
+        let now = Instant::now();
+        let mut view = View::default();
+        let shot = args.prepare(&mut logic, &mut view);
+        Ok(Self {
+            wave: logic.store.demo.then(Wave::new),
+            logic,
+            view,
+            glass,
+            textures: Textures::new(cc.egui_ctx.clone(), art),
+            events,
+            demo_t: 0.0,
+            feed: 0.0,
+            last: now,
+            hwnd,
+            acrylic,
+            wide_fonts: false,
+            cover_url: String::new(),
+            still_since: now,
+            slow_check: now,
+            covered: false,
+            shot,
+            out: Vec::new(),
+            start: now,
+        })
+    }
+
+    fn step_wave(&mut self, dt: f32) {
+        let s = &mut self.logic.store;
+        if let Some(w) = &mut self.wave {
+            w.set_active(s.playback.playing() && self.view.scrub.is_none());
+            w.set_volume(s.playback.volume);
+            self.feed += dt.min(0.1);
+            while self.feed >= 0.01 {
+                self.feed -= 0.01;
+                self.demo_t += 0.01;
+                w.feed_db(demo::level_db(self.demo_t));
+                w.tick(0.01);
+            }
+            let x = w.snapshot();
+            s.hist = x.hist;
+            s.loudness = x.loudness;
+        } else if let Some(m) = self.logic.backend.as_ref().and_then(|b| b.meter.as_ref()) {
+            let x = m.snapshot();
+            s.hist = x.hist;
+            s.loudness = x.loudness;
+        } else {
+            s.hist = [0.0; style::HIST];
+            s.loudness = 0.0;
+        }
+        if !s.animate {
+            s.hist = [0.0; style::HIST];
+            s.loudness = 0.0;
+        }
+    }
+    fn update_colors(&mut self) {
+        let s = &mut self.logic.store;
+        let url = s.playback.track.as_ref().and_then(|t| t.album.covers.best(64)).unwrap_or("").to_owned();
+        if url != self.cover_url {
+            self.cover_url = url;
+            if self.cover_url.is_empty() {
+                s.cover_palette = None;
+            }
+        }
+        if !self.cover_url.is_empty()
+            && let Some(p) = self.textures.palette(&self.cover_url)
+        {
+            s.cover_palette = Some(p);
+        }
+        let target = resolve_palette(&s.settings.colors, s.cover_palette.as_ref());
+        let how = if self.shot.is_some() {
+            Change::Instant
+        } else if std::mem::take(&mut self.logic.colors_by_hand) || !s.animate {
+            Change::Direct
+        } else {
+            Change::FromCover
+        };
+        self.glass.set_target(target, how);
+        s.palette = self.glass.current();
+    }
+    /// 60 Bilder bei Musik, 30 ohne Fokus, sonst nur, wenn etwas zu tun ist.
+    fn schedule(&mut self, ctx: &egui::Context, focused: bool) {
+        let s = &self.logic.store;
+        let now = Instant::now();
+        let playing = s.playback.playing() && (s.playback.track.is_some());
+        if playing || self.view.scrub.is_some() {
+            self.still_since = now;
+        }
+        if now.duration_since(self.slow_check) > Duration::from_millis(500) {
+            self.slow_check = now;
+            self.covered = self.hwnd != 0 && self.shot.is_none() && win::covered(self.hwnd);
+            self.logic.store.animate = self.shot.is_some() || win::animations_on();
+        }
+        // Nach dem Stopp schwingt die Saite noch 400 ms aus.
+        let settling = now.duration_since(self.still_since) < Duration::from_millis(600);
+        let secs: Option<f32> = if self.covered {
+            // Selten nachsehen, ob das Fenster wieder frei liegt.
+            if playing { Some(0.5) } else { None }
+        } else if playing || settling || self.glass.animating() {
+            let fps = if focused || self.glass.animating() { 60.0 } else { 30.0 };
+            Some(1.0 / fps)
+        } else {
+            None
+        };
+        let secs = match (secs, self.logic.tick()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        if let Some(t) = secs {
+            // Die Zeit für dieses Bild abziehen, sonst wird aus 60 schnell 50.
+            let spent = self.last.elapsed().as_secs_f32();
+            ctx.request_repaint_after_secs((t - spent).max(0.001));
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+    fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        if let Some(s) = &mut self.shot {
+            s.inject(raw);
+        }
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let dt = self.last.elapsed().as_secs_f32();
+        self.last = Instant::now();
+        while let Ok(e) = self.events.try_recv() {
+            self.logic.event(e);
+        }
+        self.textures.poll();
+        if self.logic.wants_wide_fonts && !self.wide_fonts {
+            self.wide_fonts = true;
+            fonts::install(&ctx, true);
+        }
+        let (focused, maximized) = ctx.input(|i| (i.focused, i.viewport().maximized.unwrap_or(false)));
+        self.logic.store.maximized = maximized;
+        let dt = if let Some(s) = &self.shot {
+            self.logic.store.now_ms = s.now_ms;
+            1.0 / 60.0
+        } else {
+            self.logic.store.now_ms = now_ms();
+            dt
+        };
+        // In der Demo gibt es niemanden, der den nächsten Titel startet.
+        if self.logic.store.demo && self.shot.is_none() {
+            let p = &self.logic.store.playback;
+            if p.playing() && p.track.as_ref().is_some_and(|t| p.position_ms(now_ms()) >= u64::from(t.duration_ms)) {
+                self.logic.act(Action::Next);
+            }
+        }
+        self.step_wave(dt);
+        self.update_colors();
+
+        let window = ctx.content_rect();
+        let store = &self.logic.store;
+        let l = saite_ui::layout(&ctx, window, store);
+        let glass_mid = if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS };
+        let mouse = ctx.pointer_hover_pos().filter(|_| focused || self.shot.is_some());
+        let scene = Scene {
+            rect: window,
+            panes: [(l.library, style::GLASS), (l.content, glass_mid), (l.side, style::GLASS)],
+            player: l.player,
+            origin: l.cover.center(),
+            position: saite_ui::bar_position(store, &self.view),
+            hist: store.hist,
+            loudness: store.loudness,
+            bar_hover: self.view.bar_hover,
+            mouse: mouse.filter(|m| window.contains(*m)),
+            see_through: if self.acrylic && store.settings.see_through { style::SEE_THROUGH } else { 0.0 },
+            moving: store.playback.playing() && store.animate && self.shot.is_none(),
+        };
+        self.glass.paint(ui.painter(), &scene, dt);
+
+        let accent = saite_ui::widgets::rgb(store.palette.accent);
+        let mut cx = Cx { store, view: &mut self.view, covers: &mut self.textures, out: &mut self.out, accent };
+        saite_ui::show(ui, &l, &mut cx);
+        for a in std::mem::take(&mut self.out) {
+            self.logic.act(a);
+        }
+        if let Some(s) = &mut self.shot {
+            if s.frame(&ctx) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ctx.request_repaint();
+        } else {
+            self.schedule(&ctx, focused);
+        }
+        if std::env::var_os("SAITE_MESSEN").is_some() && self.start.elapsed().as_secs() % 10 == 0 {
+            // Nur für Messläufe: Texturspeicher, ohne Inhalte
+            eprintln!("Texturen {:.1} MB", self.textures.bytes() as f32 / 1048576.0);
+        }
+    }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.logic.flush();
+        if let Some(b) = &mut self.logic.backend {
+            b.stop_engine();
+        }
+    }
+}
+
+fn main() -> eframe::Result {
+    let args = shot::Args::parse();
+    let title = text::APP;
+    if !args.demo && !win::first_instance(title) {
+        return Ok(());
+    }
+    let size = args.size.unwrap_or(style::WINDOW);
+    let mut vp = ViewportBuilder::default()
+        .with_title(title)
+        .with_inner_size(size)
+        .with_min_inner_size(style::WINDOW_MIN)
+        .with_decorations(false)
+        .with_transparent(args.shot.is_none());
+    if let Some(i) = icon() {
+        vp = vp.with_icon(i);
+    }
+    let options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Glow,
+        viewport: vp,
+        centered: true,
+        multisampling: 0,
+        ..Default::default()
+    };
+    eframe::run_native(title, options, Box::new(move |cc| Ok(Box::new(App::new(cc, args)?))))
+}
+/// 64 × 64 genügt für Titelleiste und Alt+Tab; die Taskleiste nimmt das Symbol aus der exe.
+fn icon() -> Option<egui::IconData> {
+    let img = image::load_from_memory(include_bytes!("../assets/saite-64.png")).ok()?.into_rgba8();
+    let (width, height) = img.dimensions();
+    Some(egui::IconData { rgba: img.into_raw(), width, height })
+}

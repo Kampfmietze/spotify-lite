@@ -29,7 +29,7 @@ impl Textures {
     fn upload(&mut self, url: Arc<str>, px: u16, size: [usize; 2], rgba: &[u8]) {
         let img = ColorImage::from_rgba_unmultiplied(size, rgba);
         let tex = self.ctx.load_texture("cover", img, TextureOptions::LINEAR);
-        drop(self.lru.insert((url, px), tex, size[0] * size[1] * 4));
+        drop(self.lru.insert(url, px, size[0] * size[1] * 4, tex));
     }
     /// Fertige Bilder hochladen. `true`, wenn etwas Neues da ist.
     pub fn poll(&mut self) -> bool {
@@ -71,15 +71,14 @@ fn demo_number(url: &str) -> Option<usize> {
 impl CoverSource for Textures {
     fn get(&mut self, url: &str, px: u16) -> Option<(TextureId, Vec2)> {
         let px = bucket(px);
-        let key: Arc<str> = url.into();
-        if let Some(t) = self.lru.get(&(key.clone(), px)) {
-            return Some((t.id(), t.size_vec2()));
+        if let Some(t) = self.lru.get(url, px) {
+            return Some((t.id(), t.resolution_vec2()));
         }
         if let Some(n) = demo_number(url) {
             let side = usize::from(px);
             let rgba: Vec<u8> = demo::cover_rgb(n, side).chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
-            self.upload(key.clone(), px, [side, side], &rgba);
-            return self.lru.get(&(key, px)).map(|t| (t.id(), t.size_vec2()));
+            self.upload(url.into(), px, [side, side], &rgba);
+            return self.lru.get(url, px).map(|t| (t.id(), t.resolution_vec2()));
         }
         if let Some(a) = &self.art {
             a.request(url, px, false);
@@ -87,7 +86,7 @@ impl CoverSource for Textures {
         None
     }
     fn spotify_logo(&mut self) -> Option<(TextureId, Vec2)> {
-        self.logo.as_ref().map(|t| (t.id(), t.size_vec2()))
+        self.logo.as_ref().map(|t| (t.id(), t.resolution_vec2()))
     }
 }
 /// Spotifys weißes Logo liegt nicht bei. Wer es von Spotifys Gestaltungsseite lädt, legt es hier ab:

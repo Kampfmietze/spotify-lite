@@ -1,0 +1,935 @@
+//! Zustand ändern: Aktionen aus der Oberfläche und Ereignisse aus dem Hintergrund. Kein Zeichnen hier.
+use crate::{backend::Backend, demo, install};
+use egui::ViewportCommand;
+use saite_core::*;
+use std::{sync::Arc, time::Instant};
+
+/// So viele Seiten bleiben im Speicher.
+const PAGES_KEPT: usize = 6;
+const PLAYLIST_PAGE: usize = 50;
+
+pub struct Logic {
+    pub store: Store,
+    pub backend: Option<Backend>,
+    ctx: egui::Context,
+    history: Vec<Route>,
+    at: usize,
+    /// Stand vor der letzten Änderung, falls Spotify sie ablehnt.
+    before: Option<Playback>,
+    muted_from: Option<u8>,
+    search_due: Option<Instant>,
+    save_due: Option<Instant>,
+    volume_due: Option<Instant>,
+    /// Bis wohin eine Seite schon angefordert ist.
+    asked: std::collections::HashMap<Context, u32>,
+    order: Vec<Context>,
+    /// Neue Titel mit asiatischer Schrift oder Emojis gesehen?
+    pub wants_wide_fonts: bool,
+    pub colors_by_hand: bool,
+}
+
+impl Logic {
+    pub fn new(ctx: egui::Context, store: Store, backend: Option<Backend>) -> Self {
+        let mut l = Self {
+            store,
+            backend,
+            ctx,
+            history: vec![Route::Home],
+            at: 0,
+            before: None,
+            muted_from: None,
+            search_due: None,
+            save_due: None,
+            volume_due: None,
+            asked: Default::default(),
+            order: Vec::new(),
+            wants_wide_fonts: false,
+            colors_by_hand: false,
+        };
+        if l.store.demo {
+            l.api(ApiCmd::Library);
+            l.api(ApiCmd::Home);
+        } else {
+            l.begin();
+        }
+        l
+    }
+    /// Was fehlt noch, bevor es losgehen kann?
+    fn begin(&mut self) {
+        let has_id = self.store.settings.client_id.is_some();
+        if !has_id {
+            self.store.setup = Some(SetupStep::Account);
+        } else if !self.store.settings.setup_done {
+            // Anmeldung läuft still über das gespeicherte Token, danach entscheidet `signed_in`.
+            self.store.setup = Some(SetupStep::Account);
+        } else {
+            self.start_engine();
+        }
+        self.store.home = Load::Loading;
+        self.store.library = Load::Loading;
+    }
+    fn start_engine(&mut self) {
+        let v = self.store.settings.volume;
+        if let Some(b) = &mut self.backend
+            && let Err(f) = b.start_engine(v)
+        {
+            self.store.fault = Some(f);
+        }
+    }
+
+    pub fn api(&mut self, c: ApiCmd) {
+        if let Some(b) = &self.backend {
+            b.api(c);
+        } else {
+            for e in demo::answer(&c) {
+                self.api_event(e);
+            }
+        }
+    }
+    fn engine(&mut self, c: EngineCmd) {
+        if let Some(b) = &self.backend
+            && !b.engine(c)
+        {
+            self.store.fault.get_or_insert(Fault::SoloistMissing);
+        }
+    }
+    pub fn notice(&mut self, text: impl Into<String>, action: Option<(String, Action)>) {
+        let text = text.into();
+        self.store.notices.retain(|n| n.text != text);
+        self.store.notices.push(Notice { text, until_ms: Some(now_ms() + 5000), action });
+        if self.store.notices.len() > 3 {
+            self.store.notices.remove(0);
+        }
+    }
+
+    /// Verzögertes erledigen. Liefert, in wie vielen Sekunden das nächste Mal nachgesehen werden muss.
+    pub fn tick(&mut self) -> Option<f32> {
+        let now = Instant::now();
+        let due = |t: &mut Option<Instant>| t.is_some_and(|d| d <= now) && t.take().is_some();
+        if due(&mut self.search_due) {
+            let q = self.store.search_query.trim().to_owned();
+            if q.is_empty() {
+                self.store.search = Load::Idle;
+            } else {
+                self.api(ApiCmd::Search { query: q.into(), offset: 0 });
+            }
+        }
+        if due(&mut self.volume_due) {
+            self.engine(EngineCmd::Volume(self.store.playback.volume));
+        }
+        if due(&mut self.save_due) && !self.store.demo {
+            let _ = self.store.settings.save();
+        }
+        let ms = now_ms();
+        self.store.notices.retain(|n| n.until_ms.is_none_or(|u| u > ms));
+        let mut next = [self.search_due, self.volume_due, self.save_due]
+            .iter()
+            .flatten()
+            .map(|d| d.saturating_duration_since(now).as_secs_f32())
+            .fold(f32::MAX, f32::min);
+        for n in &self.store.notices {
+            next = next.min(n.until_ms.map_or(f32::MAX, |u| u.saturating_sub(ms) as f32 / 1000.0));
+        }
+        (next < f32::MAX).then_some(next.max(0.02))
+    }
+    fn save_soon(&mut self) {
+        self.save_due = Some(Instant::now() + std::time::Duration::from_millis(400));
+    }
+    /// Beim Beenden, damit nichts Aufgeschobenes verloren geht.
+    pub fn flush(&mut self) {
+        if !self.store.demo && self.save_due.take().is_some() {
+            let _ = self.store.settings.save();
+        }
+    }
+
+    fn go(&mut self, r: Route) {
+        self.store.lyrics_big = false;
+        if self.history[self.at] != r {
+            self.history.truncate(self.at + 1);
+            self.history.push(r);
+            if self.history.len() > 50 {
+                self.history.remove(0);
+            }
+            self.at = self.history.len() - 1;
+        }
+        self.arrive();
+    }
+    fn arrive(&mut self) {
+        let r = self.history[self.at].clone();
+        self.store.can_back = self.at > 0;
+        self.store.can_forward = self.at + 1 < self.history.len();
+        self.store.route = r.clone();
+        match r {
+            Route::Tracks(c) => {
+                self.order.retain(|x| *x != c);
+                self.order.push(c);
+                while self.order.len() > PAGES_KEPT {
+                    let old = self.order.remove(0);
+                    self.store.pages.remove(&old);
+                    self.asked.remove(&old);
+                }
+                if !matches!(self.store.pages.get(&c), Some(Load::Ready(_) | Load::Loading)) {
+                    self.load_page(c);
+                }
+            }
+            Route::Artist(id) if !matches!(self.store.artists.get(&id), Some(Load::Ready(_))) => {
+                if self.store.artists.len() > 12 {
+                    self.store.artists.clear();
+                }
+                self.store.artists.insert(id, Load::Loading);
+                self.api(ApiCmd::Artist(id));
+            }
+            _ => {}
+        }
+    }
+    fn load_page(&mut self, c: Context) {
+        self.store.pages.insert(c, Load::Loading);
+        self.asked.insert(c, 0);
+        self.api(ApiCmd::Tracks { of: c, offset: 0 });
+    }
+
+    /// Wiedergabe sofort ändern, die alte Fassung für eine Absage merken.
+    fn change(&mut self, f: impl FnOnce(&mut Playback)) {
+        self.before = Some(self.store.playback.clone());
+        f(&mut self.store.playback);
+    }
+    fn set_anchor(&mut self, pos: u64, playing: bool) {
+        self.store.playback.anchor = Anchor { position_ms: pos, timestamp_ms: now_ms(), speed: f32::from(u8::from(playing)) };
+    }
+    fn set_playing(&mut self, on: bool) {
+        let pos = self.store.playback.position_ms(now_ms());
+        self.change(|p| p.status = if on { PlayStatus::Playing } else { PlayStatus::Paused });
+        self.set_anchor(pos, on);
+        self.engine(if on { EngineCmd::Play(None) } else { EngineCmd::Pause });
+        self.playback_changed(false);
+    }
+    /// Titel sofort zeigen, statt auf Spotify zu warten.
+    fn show_track(&mut self, t: Arc<Track>, ctx: Option<Context>) {
+        self.change(|p| {
+            p.track = Some(t);
+            p.context = ctx;
+            p.status = if p.status == PlayStatus::Idle { PlayStatus::Buffering } else { PlayStatus::Playing };
+            p.here = true;
+        });
+        let demo = self.store.demo;
+        self.set_anchor(0, demo);
+        if demo {
+            self.store.playback.status = PlayStatus::Playing;
+        }
+        self.playback_changed(true);
+    }
+    fn playback_changed(&mut self, new_track: bool) {
+        if new_track {
+            self.store.lyrics = Load::Idle;
+            if let Some(t) = self.store.playback.track.clone() {
+                self.look(&t);
+                if let Some(b) = &self.backend {
+                    self.store.lyrics = Load::Loading;
+                    if t.playable {
+                        b.lyrics(t.clone());
+                        b.api(ApiCmd::CheckSaved(vec![t.uri()]));
+                    } else {
+                        self.store.lyrics = Load::Ready(Lyrics::Missing);
+                    }
+                } else {
+                    self.store.lyrics = Load::Ready(demo::lyrics(&t));
+                }
+            }
+        }
+        let playing = self.store.playback.playing() && self.store.playback.here;
+        if let Some(b) = &mut self.backend {
+            if let Some(m) = &b.meter {
+                m.set_active(playing);
+            }
+            b.show_media(&self.store.playback, new_track);
+        }
+    }
+    fn look(&mut self, t: &Track) {
+        self.wants_wide_fonts = self.wants_wide_fonts || crate::fonts::needs_wide(&t.name) || t.artists.iter().any(|a| crate::fonts::needs_wide(&a.name)) || crate::fonts::needs_wide(&t.album.name);
+    }
+    fn look_items(&mut self, i: &[Item]) {
+        self.wants_wide_fonts = self.wants_wide_fonts || i.iter().any(|i| crate::fonts::needs_wide(&i.name) || crate::fonts::needs_wide(&i.sub));
+    }
+
+    fn known_track(&self, u: Uri) -> Option<Arc<Track>> {
+        let s = &self.store;
+        let pages = s.pages.values().filter_map(Load::ready).flat_map(|p| &p.tracks);
+        let home = s.home.ready().into_iter().flat_map(|h| h.recent.iter().chain(&h.top_tracks));
+        let found = s.search.ready().into_iter().flat_map(|r| &r.tracks);
+        pages.chain(home).chain(found).chain(&s.queue).find(|t| t.id == u.id).cloned()
+    }
+    /// In der Demo gibt es keinen Player, also spielt der nächste Titel der Seite.
+    fn demo_step(&mut self, by: isize) {
+        let p = &self.store.playback;
+        let list: Vec<Arc<Track>> = match p.context.and_then(|c| self.store.pages.get(&c)).and_then(Load::ready) {
+            Some(page) => page.tracks.clone(),
+            None => (0..24).map(demo::track).collect(),
+        };
+        let i = p.track.as_ref().and_then(|t| list.iter().position(|x| x.id == t.id)).unwrap_or(0) as isize;
+        let n = (i + by).rem_euclid(list.len().max(1) as isize) as usize;
+        let ctx = p.context;
+        if let Some(t) = list.get(n).cloned() {
+            self.show_track(t, ctx);
+        }
+    }
+
+    pub fn act(&mut self, a: Action) {
+        let demo = self.store.demo;
+        match a {
+            Action::Go(r) => self.go(r),
+            Action::Back => {
+                if self.store.lyrics_big {
+                    self.store.lyrics_big = false;
+                } else if self.at > 0 {
+                    self.at -= 1;
+                    self.arrive();
+                }
+            }
+            Action::Forward => {
+                if self.at + 1 < self.history.len() {
+                    self.at += 1;
+                    self.arrive();
+                }
+            }
+            Action::FocusSearch => {}
+            Action::SearchText(q) => {
+                if self.store.route != Route::Search {
+                    self.go(Route::Search);
+                }
+                self.wants_wide_fonts = self.wants_wide_fonts || crate::fonts::needs_wide(&q);
+                self.store.search_query = q;
+                if self.store.search.ready().is_none() {
+                    self.store.search = Load::Loading;
+                }
+                self.search_due = Some(Instant::now() + std::time::Duration::from_millis(280));
+            }
+            Action::SearchMore => {
+                let offset = self.store.search.ready().map_or(0, |r| {
+                    r.tracks.len().max(r.albums.len()).max(r.artists.len()).max(r.playlists.len()).div_ceil(10) * 10
+                });
+                self.api(ApiCmd::Search { query: self.store.search_query.trim().into(), offset: offset as u32 });
+            }
+            Action::LoadMore(c) => {
+                if let Some(Load::Ready(_)) = self.store.pages.get(&c) {
+                    let last = self.asked.get(&c).copied().unwrap_or(0);
+                    // Erst weiter, wenn die vorige Seite angekommen ist.
+                    if last == u32::MAX {
+                        return;
+                    }
+                    let next = last + PLAYLIST_PAGE as u32;
+                    self.asked.insert(c, u32::MAX);
+                    self.api(ApiCmd::Tracks { of: c, offset: next });
+                }
+            }
+            Action::Retry => self.retry(),
+            Action::PlayContext(c, t) => {
+                let page = self.store.pages.get(&c).and_then(Load::ready);
+                let first = t.and_then(|u| self.known_track(u)).or_else(|| page.and_then(|p| p.tracks.iter().find(|t| t.playable).cloned()));
+                match first {
+                    Some(f) => self.show_track(f, Some(c)),
+                    None if demo => {
+                        self.api(ApiCmd::Tracks { of: c, offset: 0 });
+                        if let Some(f) = self.store.pages.get(&c).and_then(Load::ready).and_then(|p| p.tracks.first().cloned()) {
+                            self.show_track(f, Some(c));
+                        }
+                    }
+                    None => {}
+                }
+                self.api(ApiCmd::PlayContext { of: c, track: t, device: text::APP.into() });
+            }
+            Action::PlayTracks(v) => {
+                if let Some(t) = v.first().and_then(|u| self.known_track(*u)) {
+                    self.show_track(t, None);
+                }
+                self.api(ApiCmd::PlayTracks { tracks: v, device: text::APP.into() });
+            }
+            Action::TogglePlay if self.store.playback.track.is_some() => {
+                let on = !matches!(self.store.playback.status, PlayStatus::Playing | PlayStatus::Buffering);
+                self.set_playing(on);
+            }
+            Action::TogglePlay => {}
+            Action::Next if demo => self.demo_step(1),
+            Action::Prev if demo => self.demo_step(-1),
+            Action::Next => self.engine(EngineCmd::Next),
+            Action::Prev => {
+                // Wie überall: Nach drei Sekunden springt „zurück“ an den Anfang.
+                if self.store.playback.position_ms(now_ms()) > 3000 {
+                    self.act(Action::Seek(0));
+                } else {
+                    self.engine(EngineCmd::Prev);
+                }
+            }
+            Action::Seek(ms) => {
+                let playing = self.store.playback.playing();
+                self.change(|_| {});
+                self.set_anchor(ms, playing);
+                self.engine(EngineCmd::Seek(ms));
+                self.playback_changed(false);
+            }
+            Action::Scrubbing(on) => {
+                let playing = self.store.playback.playing();
+                if let Some(m) = self.backend.as_ref().and_then(|b| b.meter.as_ref()) {
+                    m.set_active(!on && playing);
+                }
+            }
+            Action::Volume(v) => {
+                let v = v.min(100);
+                self.store.playback.volume = v;
+                if v > 0 {
+                    self.store.settings.volume = v;
+                    self.muted_from = None;
+                }
+                if let Some(m) = self.backend.as_ref().and_then(|b| b.meter.as_ref()) {
+                    m.set_volume(v);
+                }
+                // Beim Ziehen höchstens alle 60 ms ein Befehl
+                self.volume_due.get_or_insert(Instant::now() + std::time::Duration::from_millis(60));
+                self.save_soon();
+            }
+            Action::ToggleMute => {
+                if self.store.playback.volume > 0 {
+                    let v = self.store.playback.volume;
+                    self.act(Action::Volume(0));
+                    self.muted_from = Some(v);
+                } else {
+                    let v = self.muted_from.take().unwrap_or(self.store.settings.volume).max(5);
+                    self.act(Action::Volume(v));
+                }
+            }
+            Action::ToggleShuffle => {
+                let on = !self.store.playback.shuffle;
+                self.change(|p| p.shuffle = on);
+                self.engine(EngineCmd::Shuffle(on));
+            }
+            Action::CycleRepeat => {
+                let r = match self.store.playback.repeat {
+                    Repeat::Off => Repeat::Context,
+                    Repeat::Context => Repeat::Track,
+                    Repeat::Track => Repeat::Off,
+                };
+                self.change(|p| p.repeat = r);
+                self.engine(EngineCmd::Repeat(r));
+            }
+            Action::Enqueue(v) => {
+                for u in v {
+                    if let Some(t) = self.known_track(u).filter(|_| demo) {
+                        self.store.queue.push(t);
+                    }
+                    self.engine(EngineCmd::Enqueue(u));
+                }
+                self.engine(EngineCmd::RefreshQueue);
+                self.notice(text::ADDED_TO_QUEUE, None);
+            }
+            Action::SetSaved(uris, on) => {
+                for u in &uris {
+                    if on { self.store.saved.insert(*u) } else { self.store.saved.remove(u) };
+                }
+                self.drop_liked(&uris);
+                self.api(ApiCmd::SetSaved { uris, saved: on });
+            }
+            Action::CreatePlaylist(n) => self.api(ApiCmd::CreatePlaylist { name: n.into() }),
+            Action::RenamePlaylist(id, n) => {
+                let uri = Uri::new(Kind::Playlist, id);
+                if let Load::Ready(l) = &mut self.store.library
+                    && let Some(p) = l.playlists.iter_mut().find(|p| p.uri == uri)
+                {
+                    p.name = n.as_str().into();
+                }
+                if let Some(Load::Ready(p)) = self.store.pages.get_mut(&Context::Uri(uri)) {
+                    p.name = n.as_str().into();
+                }
+                self.api(ApiCmd::RenamePlaylist { id, name: n.into() });
+            }
+            Action::DeletePlaylist(id) => {
+                let uri = Uri::new(Kind::Playlist, id);
+                if let Load::Ready(l) = &mut self.store.library {
+                    l.playlists.retain(|p| p.uri != uri);
+                }
+                if self.store.route == Route::Tracks(Context::Uri(uri)) {
+                    self.go(Route::Home);
+                }
+                self.api(ApiCmd::Unfollow(uri));
+            }
+            Action::AddToPlaylist(id, tracks) => {
+                self.api(ApiCmd::AddToPlaylist { id, tracks });
+                self.notice(text::ADDED_TO_PLAYLIST, None);
+            }
+            Action::RemoveFromPlaylist(id, tracks) => {
+                if let Some(Load::Ready(p)) = self.store.pages.get_mut(&Context::Uri(Uri::new(Kind::Playlist, id))) {
+                    let n = p.tracks.len();
+                    p.tracks.retain(|t| !tracks.contains(&t.uri()));
+                    p.total = p.total.saturating_sub((n - p.tracks.len()) as u32);
+                }
+                self.api(ApiCmd::RemoveFromPlaylist { id, tracks });
+            }
+            Action::ShowSide(s) => {
+                let shown = self.store.side == s && (self.store.side_open || s != Side::Now) && !self.store.lyrics_big;
+                if shown && !matches!((s, &self.store.devices), (Side::Devices, Load::Failed(_))) {
+                    self.act(Action::CloseSide);
+                    return;
+                }
+                self.store.lyrics_big = false;
+                self.store.side = s;
+                self.store.side_open = true;
+                match s {
+                    Side::Queue => self.engine(EngineCmd::RefreshQueue),
+                    Side::Devices => {
+                        self.store.devices = Load::Loading;
+                        self.api(ApiCmd::Devices);
+                    }
+                    Side::Now => {}
+                }
+            }
+            Action::CloseSide => {
+                self.store.side = Side::Now;
+                self.store.side_open = false;
+            }
+            Action::ToggleLyrics => self.store.lyrics_big = !self.store.lyrics_big,
+            Action::ToggleColorPanel => self.store.color_panel = !self.store.color_panel,
+            Action::SetColors(c) => {
+                self.store.settings.colors = c;
+                self.colors_by_hand = true;
+                self.save_soon();
+            }
+            Action::SetSeeThrough(on) => {
+                self.store.settings.see_through = on;
+                self.save_soon();
+            }
+            Action::SelectDevice(d) => {
+                if let Load::Ready(l) = &mut self.store.devices {
+                    for x in l.iter_mut() {
+                        x.active = x.id == d;
+                    }
+                }
+                let play = self.store.playback.playing();
+                self.api(ApiCmd::Transfer { device: d, play });
+            }
+            Action::CopyLink(u) => {
+                self.ctx.copy_text(u.web_url());
+                self.notice(text::LINK_COPIED, None);
+            }
+            Action::OpenInSpotify(u) => self.open(&u.web_url()),
+            Action::OpenUrl(u) => self.open(&u),
+            Action::DismissNotice(i) => {
+                if i < self.store.notices.len() {
+                    self.store.notices.remove(i);
+                }
+            }
+            Action::Escape => {
+                if self.store.color_panel {
+                    self.store.color_panel = false;
+                } else if self.store.lyrics_big {
+                    self.store.lyrics_big = false;
+                } else if self.store.side_open || self.store.side != Side::Now {
+                    self.act(Action::CloseSide);
+                }
+            }
+            Action::SetupClientId(id) => {
+                self.store.settings.client_id = Some(id.clone());
+                self.store.setup_busy = true;
+                self.store.setup_fault = None;
+                self.save_soon();
+                self.api(ApiCmd::SignIn { client_id: id.into() });
+            }
+            Action::SetupInstall => {
+                self.store.soloist_days_left = None;
+                if self.store.setup.is_none() {
+                    self.store.setup = Some(SetupStep::Soloist { progress: None, installed: false });
+                }
+                if let Some(SetupStep::Soloist { progress, .. }) = &mut self.store.setup {
+                    *progress = Some(0.0);
+                }
+                self.store.fault = None;
+                self.store.setup_fault = None;
+                self.store.setup_busy = true;
+                if let Some(b) = &mut self.backend {
+                    b.install();
+                }
+            }
+            Action::SetupKey(k) => {
+                self.store.setup_busy = true;
+                self.store.setup_fault = None;
+                if let Some(b) = &mut self.backend {
+                    b.save_key(k);
+                }
+            }
+            Action::SetupPair => self.pair(),
+            Action::SetupDone => {
+                self.store.setup = None;
+                self.store.settings.setup_done = true;
+                self.save_soon();
+            }
+            Action::SignOut => self.api(ApiCmd::SignOut),
+            Action::Minimize => self.ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+            Action::ToggleMaximize => self.ctx.send_viewport_cmd(ViewportCommand::Maximized(!self.store.maximized)),
+            Action::CloseWindow => self.ctx.send_viewport_cmd(ViewportCommand::Close),
+            Action::DragWindow => self.ctx.send_viewport_cmd(ViewportCommand::StartDrag),
+        }
+    }
+    fn open(&self, url: &str) {
+        self.ctx.open_url(egui::OpenUrl::new_tab(url));
+    }
+    fn drop_liked(&mut self, uris: &[Uri]) {
+        // Die Lieblingssongs stimmen jetzt nicht mehr; beim nächsten Besuch neu laden.
+        if uris.iter().any(|u| u.kind == Kind::Track) && self.store.route != Route::Tracks(Context::Liked) && !self.store.demo {
+            self.store.pages.remove(&Context::Liked);
+        }
+    }
+    fn retry(&mut self) {
+        match self.store.fault.take() {
+            Some(Fault::SoloistMissing | Fault::SoloistExpired) => return self.act(Action::SetupInstall),
+            Some(Fault::SignedOut) => return self.store.setup = Some(SetupStep::Account),
+            Some(Fault::SoloistNotPaired) => return self.pair(),
+            Some(Fault::SoloistCrashed) => self.start_engine(),
+            _ => {}
+        }
+        if self.store.library.ready().is_none() {
+            self.store.library = Load::Loading;
+            self.api(ApiCmd::Library);
+        }
+        match self.store.route.clone() {
+            Route::Home => {
+                self.store.home = Load::Loading;
+                self.api(ApiCmd::Home);
+            }
+            Route::Search => self.search_due = Some(Instant::now()),
+            Route::Tracks(c) => self.load_page(c),
+            Route::Artist(id) => {
+                self.store.artists.remove(&id);
+                self.arrive();
+            }
+        }
+    }
+    fn pair(&mut self) {
+        self.store.setup = Some(SetupStep::Pair);
+        self.store.setup_busy = true;
+        self.start_engine();
+    }
+
+    pub fn event(&mut self, e: Event) {
+        match e {
+            Event::Engine(e) => self.engine_event(e),
+            Event::Api(e) => self.api_event(e),
+            Event::Lyrics { track, result } => {
+                if self.store.is_current(track) {
+                    self.store.lyrics = match result {
+                        Ok(l) => {
+                            if let Lyrics::Synced(v) = &l {
+                                self.wants_wide_fonts = self.wants_wide_fonts || v.iter().any(|l| crate::fonts::needs_wide(&l.text));
+                            }
+                            Load::Ready(l)
+                        }
+                        Err(f) => Load::Failed(f),
+                    };
+                }
+            }
+            Event::Install(Ok(InstallStep::Progress(p))) => {
+                if let Some(SetupStep::Soloist { progress, .. }) = &mut self.store.setup {
+                    *progress = Some(p);
+                }
+            }
+            Event::Install(Ok(InstallStep::Installed)) => {
+                self.store.setup_busy = false;
+                if install::has_data() {
+                    self.pair();
+                } else {
+                    self.store.setup = Some(SetupStep::Soloist { progress: None, installed: true });
+                }
+            }
+            Event::Install(Ok(InstallStep::KeySaved)) => self.pair(),
+            Event::Install(Err(f)) => {
+                self.store.setup_busy = false;
+                self.store.setup_fault = Some(f);
+            }
+            Event::Media(k) => match k {
+                MediaKey::Toggle => self.act(Action::TogglePlay),
+                MediaKey::Play if !self.store.playback.playing() => self.act(Action::TogglePlay),
+                MediaKey::Pause if self.store.playback.playing() => self.act(Action::TogglePlay),
+                MediaKey::Next => self.act(Action::Next),
+                MediaKey::Prev => self.act(Action::Prev),
+                MediaKey::SeekTo(ms) => self.act(Action::Seek(ms)),
+                _ => {}
+            },
+        }
+    }
+    fn engine_event(&mut self, e: EngineEvent) {
+        match e {
+            EngineEvent::Started { pid } => {
+                let (v, on) = (self.store.playback.volume, self.store.playback.playing());
+                if let Some(b) = &mut self.backend {
+                    b.start_meter(pid, v, on);
+                }
+                if matches!(self.store.fault, Some(Fault::SoloistCrashed)) {
+                    self.store.fault = None;
+                }
+            }
+            EngineEvent::Auth { logged_in, .. } => {
+                if self.store.setup == Some(SetupStep::Pair) {
+                    self.store.setup_busy = !logged_in;
+                } else if logged_in && self.store.fault == Some(Fault::SoloistNotPaired) {
+                    self.store.fault = None;
+                } else if !logged_in {
+                    self.store.fault.get_or_insert(Fault::SoloistNotPaired);
+                }
+            }
+            EngineEvent::Playback(mut p) => {
+                let old = self.store.playback.track.as_ref().map(|t| t.id);
+                let new = p.track.as_ref().map(|t| t.id);
+                // Die Web API kennt Album und Künstler genauer als Soloist.
+                if let Some(t) = &p.track
+                    && let Some(k) = self.known_track(t.uri())
+                {
+                    p.track = Some(k);
+                }
+                if p.context.is_none() && new == old {
+                    p.context = self.store.playback.context;
+                }
+                self.before = None;
+                self.store.playback = p;
+                if let Some(m) = self.backend.as_ref().and_then(|b| b.meter.as_ref()) {
+                    m.set_volume(self.store.playback.volume);
+                }
+                self.playback_changed(new != old);
+            }
+            EngineEvent::Position(a) => self.store.playback.anchor = a,
+            EngineEvent::Volume(v) => {
+                if self.volume_due.is_none() {
+                    self.store.playback.volume = v;
+                }
+                if let Some(m) = self.backend.as_ref().and_then(|b| b.meter.as_ref()) {
+                    m.set_volume(v);
+                }
+            }
+            EngineEvent::Options { shuffle, repeat } => {
+                self.store.playback.shuffle = shuffle;
+                self.store.playback.repeat = repeat;
+            }
+            EngineEvent::Queue(q) => {
+                for t in &q {
+                    self.look(t);
+                }
+                self.store.queue = q;
+            }
+            EngineEvent::Rejected(why) => {
+                if let Some(b) = self.before.take() {
+                    let new = b.track.as_ref().map(|t| t.id) != self.store.playback.track.as_ref().map(|t| t.id);
+                    self.store.playback = b;
+                    self.playback_changed(new);
+                }
+                self.notice(text::fault(&Fault::Other(why)), None);
+            }
+            EngineEvent::Stopped { fault, retry_in_s } => {
+                if let Some(b) = &mut self.backend {
+                    b.meter = None;
+                }
+                if self.store.setup.is_some() {
+                    self.store.setup_fault = Some(fault.clone());
+                    if fault == Fault::SoloistExpired {
+                        self.store.setup = Some(SetupStep::Soloist { progress: None, installed: false });
+                        self.store.setup_busy = false;
+                    }
+                } else if retry_in_s.is_none() || fault != Fault::SoloistCrashed {
+                    self.store.fault = Some(fault);
+                } else {
+                    self.notice(text::fault(&fault), None);
+                }
+            }
+            EngineEvent::Build { built_at_s } => {
+                let left = (built_at_s + 90 * 86_400).saturating_sub(now_ms() / 1000) / 86_400;
+                self.store.soloist_days_left = (left <= 14).then_some(left as u32);
+            }
+        }
+    }
+    fn signed_in(&mut self) {
+        self.store.setup_busy = false;
+        self.store.setup_fault = None;
+        if self.store.fault == Some(Fault::SignedOut) {
+            self.store.fault = None;
+        }
+        if self.store.setup == Some(SetupStep::Account) {
+            if self.store.settings.setup_done {
+                self.store.setup = None;
+                self.start_engine();
+            } else if install::find_exe().is_none() {
+                self.store.setup = Some(SetupStep::Soloist { progress: None, installed: false });
+            } else if install::has_data() {
+                self.pair();
+            } else {
+                self.store.setup = Some(SetupStep::Soloist { progress: None, installed: true });
+            }
+        }
+        self.api(ApiCmd::Library);
+        self.api(ApiCmd::Home);
+    }
+    fn api_event(&mut self, e: ApiEvent) {
+        match e {
+            ApiEvent::OpenBrowser(u) => self.open(&u),
+            ApiEvent::SignedIn(me) => {
+                let free = me.premium == Some(false);
+                self.store.me = Some(me);
+                self.signed_in();
+                if free {
+                    self.store.fault = Some(Fault::NeedsPremium);
+                }
+            }
+            ApiEvent::SignedOut(f) => {
+                self.store.me = None;
+                self.store.setup_busy = false;
+                self.store.setup = Some(SetupStep::Account);
+                self.store.setup_fault = f;
+            }
+            ApiEvent::Library(Ok(l)) => {
+                for v in [&l.playlists, &l.albums, &l.artists] {
+                    self.look_items(v);
+                }
+                self.store.library = Load::Ready(l);
+                if self.store.fault == Some(Fault::Offline) {
+                    self.store.fault = None;
+                }
+            }
+            ApiEvent::Library(Err(f)) => {
+                if self.store.library.ready().is_some() {
+                    self.store.fault = Some(f);
+                } else {
+                    self.store.library = Load::Failed(f);
+                }
+            }
+            ApiEvent::Home(r) => {
+                if let Ok(h) = &r {
+                    let all: Vec<_> = h.recent.iter().chain(&h.top_tracks).cloned().collect();
+                    all.iter().for_each(|t| self.look(t));
+                    self.look_items(&h.top_artists);
+                    self.check_saved(&all);
+                }
+                if self.store.home.ready().is_none() || r.is_ok() {
+                    self.store.home = into_load(r);
+                }
+            }
+            ApiEvent::Tracks { of, offset, page } => self.tracks(of, offset, page),
+            ApiEvent::Artist { id, page } => {
+                if let Ok(p) = &page {
+                    self.look_items(&p.albums);
+                    self.wants_wide_fonts = self.wants_wide_fonts || crate::fonts::needs_wide(&p.name);
+                }
+                self.store.artists.insert(id, into_load(page));
+            }
+            ApiEvent::Search { query, offset, results } => {
+                if *query != *self.store.search_query.trim() {
+                    return;
+                }
+                if let Ok(r) = &results {
+                    r.tracks.iter().for_each(|t| self.look(t));
+                    for v in [&r.artists, &r.albums, &r.playlists] {
+                        self.look_items(v);
+                    }
+                    self.check_saved(&r.tracks);
+                }
+                match (offset, results, &mut self.store.search) {
+                    (0, r, s) => *s = into_load(r),
+                    (_, Ok(r), Load::Ready(old)) => {
+                        old.tracks.extend(r.tracks);
+                        old.artists.extend(r.artists);
+                        old.albums.extend(r.albums);
+                        old.playlists.extend(r.playlists);
+                        old.more = r.more;
+                    }
+                    (_, Err(f), _) => self.notice(text::fault(&f), None),
+                    _ => {}
+                }
+            }
+            ApiEvent::Devices(d) => self.store.devices = into_load(d),
+            ApiEvent::Saved(v) => {
+                for (u, on) in v {
+                    if on { self.store.saved.insert(u) } else { self.store.saved.remove(&u) };
+                }
+            }
+            ApiEvent::PlaylistChanged { id } => {
+                let c = Context::Uri(Uri::new(Kind::Playlist, id));
+                if self.store.route == Route::Tracks(c) {
+                    self.asked.insert(c, 0);
+                    self.api(ApiCmd::Tracks { of: c, offset: 0 });
+                } else {
+                    self.store.pages.remove(&c);
+                }
+            }
+            ApiEvent::PlaylistCreated(i) => {
+                let r = Route::Tracks(Context::Uri(i.uri));
+                if let Load::Ready(l) = &mut self.store.library {
+                    l.playlists.insert(0, i);
+                }
+                self.go(r);
+            }
+            ApiEvent::Failed { cmd, fault } => self.failed(cmd, fault),
+        }
+    }
+    /// Eine Änderung wurde abgelehnt: zurücknehmen und sagen, warum.
+    fn failed(&mut self, cmd: ApiCmd, fault: Fault) {
+        match cmd {
+            ApiCmd::SetSaved { uris, saved } => {
+                for u in uris {
+                    if saved { self.store.saved.remove(&u) } else { self.store.saved.insert(u) };
+                }
+            }
+            ApiCmd::PlayContext { .. } | ApiCmd::PlayTracks { .. } => {
+                if let Some(b) = self.before.take() {
+                    self.store.playback = b;
+                    self.playback_changed(true);
+                }
+            }
+            ApiCmd::RemoveFromPlaylist { id, .. } => self.load_page(Context::Uri(Uri::new(Kind::Playlist, id))),
+            ApiCmd::RenamePlaylist { .. } | ApiCmd::Unfollow(_) => self.api(ApiCmd::Library),
+            ApiCmd::Transfer { .. } => self.api(ApiCmd::Devices),
+            ApiCmd::SignIn { .. } => {
+                self.store.setup_busy = false;
+                self.store.setup_fault = Some(fault);
+                return;
+            }
+            _ => {}
+        }
+        self.notice(text::fault(&fault), None);
+    }
+    fn check_saved(&mut self, t: &[Arc<Track>]) {
+        if self.backend.is_some() && !t.is_empty() {
+            self.api(ApiCmd::CheckSaved(t.iter().filter(|t| t.playable).map(|t| t.uri()).collect()));
+        }
+    }
+    fn tracks(&mut self, of: Context, offset: u32, page: Result<TrackPage, Fault>) {
+        if let Ok(p) = &page {
+            p.tracks.iter().for_each(|t| self.look(t));
+            if of == Context::Liked {
+                self.store.saved.extend(p.tracks.iter().map(|t| t.uri()));
+            } else {
+                let t = p.tracks.clone();
+                self.check_saved(&t);
+            }
+        }
+        // Eine Seite, die inzwischen verdrängt wurde, bleibt draußen.
+        let slot = self.store.pages.get_mut(&of);
+        match (page, slot) {
+            (Ok(p), Some(Load::Ready(old))) if offset > 0 => {
+                old.total = p.total;
+                old.tracks.extend(p.tracks);
+                self.asked.insert(of, offset);
+            }
+            (Ok(p), _) if offset == 0 => {
+                self.asked.insert(of, 0);
+                self.store.pages.insert(of, Load::Ready(p));
+            }
+            (Err(f), Some(Load::Ready(_))) => {
+                // Beim Weiterrollen erneut versuchen
+                self.asked.insert(of, offset.saturating_sub(PLAYLIST_PAGE as u32));
+                self.notice(text::fault(&f), None);
+            }
+            (Err(f), _) => {
+                self.store.pages.insert(of, Load::Failed(f));
+            }
+            _ => {}
+        }
+    }
+}
+fn into_load<T>(r: Result<T, Fault>) -> Load<T> {
+    match r {
+        Ok(t) => Load::Ready(t),
+        Err(f) => Load::Failed(f),
+    }
+}

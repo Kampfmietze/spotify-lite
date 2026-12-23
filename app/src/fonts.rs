@@ -16,7 +16,7 @@ pub fn install(ctx: &Context, wide: bool) {
     let mut d = FontDefinitions::empty();
     let mut text: Vec<String> = Vec::new();
     let mut strong: Vec<String> = Vec::new();
-    let mut add = |d: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
+    let add = |d: &mut FontDefinitions, name: &str, bytes: &'static [u8]| {
         d.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     };
     if let Some(b) = map("SegUIVar.ttf") {
