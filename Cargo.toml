@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["app", "crates/*"]
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+saite-core = { path = "crates/core" }
+saite-engine = { path = "crates/engine" }
+saite-api = { path = "crates/api" }
+saite-levels = { path = "crates/levels" }
+saite-lyrics = { path = "crates/lyrics" }
+saite-artwork = { path = "crates/artwork" }
+saite-glass = { path = "crates/glass" }
+saite-ui = { path = "crates/ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+eframe = { version = "0.38", default-features = false, features = ["glow", "accesskit", "clipboard", "links"] }
+egui = { version = "0.38", default-features = false }
+egui_glow = { version = "0.38", default-features = false }
+egui-phosphor = { version = "0.15", default-features = false, features = ["regular", "fill"] }
+memmap2 = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "process", "io-util", "fs"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "gzip"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+wasapi = "0.28"
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
+keyring = "4.2"
+souvlaki = "0.9"
+window-vibrancy = "0.9"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Security"] }
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

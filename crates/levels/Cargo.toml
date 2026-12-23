@@ -1,0 +1,11 @@
+[package]
+name = "saite-levels"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+saite-core.workspace = true
+wasapi.workspace = true
+
+[lints]
+workspace = true

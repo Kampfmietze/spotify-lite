@@ -1,0 +1,12 @@
+[package]
+name = "s1-wgpu"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "accesskit"] }
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+[workspace]

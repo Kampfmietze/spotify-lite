@@ -1,0 +1,12 @@
+[package]
+name = "saite-glass"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+saite-core.workspace = true
+egui.workspace = true
+egui_glow.workspace = true
+
+[lints]
+workspace = true

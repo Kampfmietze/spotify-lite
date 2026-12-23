@@ -1,0 +1,31 @@
+[package]
+name = "saite"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = ["lyrics"]
+lyrics = ["dep:saite-lyrics"]
+
+[dependencies]
+saite-core.workspace = true
+saite-engine.workspace = true
+saite-api.workspace = true
+saite-levels.workspace = true
+saite-artwork.workspace = true
+saite-glass.workspace = true
+saite-ui.workspace = true
+saite-lyrics = { workspace = true, optional = true }
+eframe.workspace = true
+egui.workspace = true
+egui_glow.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+image = { workspace = true, features = ["png"] }
+memmap2.workspace = true
+souvlaki.workspace = true
+window-vibrancy.workspace = true
+windows-sys.workspace = true
+
+[lints]
+workspace = true

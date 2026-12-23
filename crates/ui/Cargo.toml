@@ -1,0 +1,12 @@
+[package]
+name = "saite-ui"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+saite-core.workspace = true
+egui.workspace = true
+egui-phosphor.workspace = true
+
+[lints]
+workspace = true

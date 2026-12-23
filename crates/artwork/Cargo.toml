@@ -1,0 +1,13 @@
+[package]
+name = "saite-artwork"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+saite-core.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true
