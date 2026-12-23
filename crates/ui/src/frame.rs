@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Icon, ink, square, white},
 };
 use egui::{Align2, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Ui, ViewportCommand, pos2, vec2};
-use saite_core::{Action, Route, Side, style, text};
+use lite_core::{Action, Route, Side, style, text};
 
 pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let bar = Rect::from_min_size(l.window.min, vec2(l.window.width(), style::TITLEBAR_H));
@@ -260,7 +260,7 @@ fn finish(kind: &DialogKind, name: String, cx: &mut Cx<'_>) {
         DialogKind::RenamePlaylist(id) => cx.act(Action::RenamePlaylist(*id, name)),
         DialogKind::DeletePlaylist(id) => cx.act(Action::DeletePlaylist(*id)),
         DialogKind::SaveCombo => {
-            colors.saved.push(saite_core::SavedCombo { name, combo: colors.own });
+            colors.saved.push(lite_core::SavedCombo { name, combo: colors.own });
             cx.act(Action::SetColors(colors));
         }
         DialogKind::RenameCombo(i) => {
@@ -274,7 +274,7 @@ fn finish(kind: &DialogKind, name: String, cx: &mut Cx<'_>) {
 
 /// Beim Ziehen steht neben der Maus, was gezogen wird.
 pub fn drag_label(ui: &Ui, cx: &Cx<'_>) {
-    if !egui::DragAndDrop::has_payload_of_type::<Vec<saite_core::Uri>>(ui.ctx()) {
+    if !egui::DragAndDrop::has_payload_of_type::<Vec<lite_core::Uri>>(ui.ctx()) {
         return;
     }
     let Some(p) = ui.ctx().pointer_hover_pos() else { return };

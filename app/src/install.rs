@@ -1,5 +1,5 @@
-//! Lädt Soloist direkt von Spotify und entpackt es. Das Programm liegt nie bei Saite selbst.
-use saite_core::{Event, Fault, InstallStep, Sink, settings::local_dir};
+//! Lädt Soloist direkt von Spotify und entpackt es. Das Programm liegt nie der App bei.
+use lite_core::{Event, Fault, InstallStep, Sink, settings::local_dir};
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -126,7 +126,7 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
-    /// Lädt wirklich von Spotify: `cargo test -p saite -- --ignored`
+    /// Lädt wirklich von Spotify: `cargo test -p spotify-lite -- --ignored`
     #[test]
     #[ignore = "braucht Netz und schreibt nach %LOCALAPPDATA%"]
     fn loads_soloist() {

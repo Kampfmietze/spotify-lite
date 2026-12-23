@@ -1,5 +1,5 @@
 use super::*;
-use saite_core::color::contrast;
+use lite_core::color::contrast;
 
 const S: usize = 128;
 

@@ -1,7 +1,7 @@
 //! Warteschlange, Downloads und Dekodieren. Der UI-Thread hält nur kurz eine Sperre und wartet nie auf Arbeit.
 use crate::{decode, disk::Disk, palette::palette};
+use lite_core::Palette;
 use reqwest::Client;
-use saite_core::Palette;
 use std::{
     collections::{HashMap, VecDeque},
     path::PathBuf,

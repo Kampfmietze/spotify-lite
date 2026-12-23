@@ -1,8 +1,8 @@
-//! `saite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]]`
+//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]]`
 use crate::{demo, logic::Logic};
 use egui::{Event as Ev, PointerButton, ViewportCommand, pos2};
-use saite_core::*;
-use saite_ui::View;
+use lite_core::*;
+use lite_ui::View;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]

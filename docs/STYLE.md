@@ -91,7 +91,7 @@ Anhang A enthält den fertigen Shader. Er läuft in egui 0.38 über OpenGL (unte
 
 ### Soundbar, das Markenzeichen
 
-Die Soundbar ist der Fortschrittsbalken und zugleich die Oberkante der Player-Scheibe, über die ganze Fensterbreite. Stell sie dir als gespannte Saite vor, die am Abspielkopf gezupft wird. Jeder Schlag hebt sie dort an, die Welle läuft nach links und rechts und verebbt. Links vom Abspielkopf leuchtet sie im Akzent, rechts davon ist sie grau.
+Die Soundbar ist der Fortschrittsbalken und zugleich die Oberkante der Player-Scheibe, über die ganze Fensterbreite. Stell sie dir als gespannten Faden vor, die am Abspielkopf gezupft wird. Jeder Schlag hebt sie dort an, die Welle läuft nach links und rechts und verebbt. Links vom Abspielkopf leuchtet sie im Akzent, rechts davon ist sie grau.
 
 ```
 db    = RMS über 10 ms in dBFS, Soloists Lautstärke herausgerechnet
@@ -115,7 +115,7 @@ y(x)  = 11 Punkte · h(vor d/480 Sekunden) · e^(−d/280),     d = |x − Abspi
 - Bei 20 % Lautstärke ist der Hub etwa halb so groß, stumm ist er 0.
 - Die Linie ist 3 Punkte stark, bei Hover 5. Der Abspielkopf ist ein heller Strich, 3 × 14, kein Kreis.
 - Die Trefferfläche ist 20 Punkte hoch. Hover zeigt die Zeit an der Mausposition, Klick springt, Ziehen springt erst beim Loslassen, das Mausrad springt um 5 s.
-- Bei Pause und beim Ziehen beruhigt sich die Saite in 400 ms zu einer geraden Linie.
+- Bei Pause und beim Ziehen beruhigt sich die Linie in 400 ms zu einer geraden Linie.
 - Außer Soundbar und Lichtfeld reagiert nichts auf die Musik.
 
 ### Lyrics
@@ -159,7 +159,7 @@ Andere Größen gibt es nicht. Ziffern in Zeiten müssen gleich breit stehen, so
 | Scheibe öffnet sich | gleitet 24 Punkte ein | Feder, rund 260 ms |
 | Neue Lyrics-Zeile | wird hell, die Spalte rückt nach | 220 ms, Feder 350 ms |
 
-Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Saite still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
+Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Soundbar still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
 
 ### Bedienung
 

@@ -1,4 +1,4 @@
-//! `%APPDATA%\Saite\settings.json`. Hier steht nie ein Token oder Schlüssel.
+//! `%APPDATA%\Spotify Lite\settings.json`. Hier steht nie ein Token oder Schlüssel.
 use crate::color::ColorSettings;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
@@ -18,13 +18,13 @@ impl Default for Settings {
         Self { colors: ColorSettings::default(), see_through: true, client_id: None, setup_done: false, volume: 60 }
     }
 }
-/// `%APPDATA%\Saite`
+/// `%APPDATA%\Spotify Lite`
 pub fn roaming_dir() -> PathBuf {
-    std::env::var_os("APPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Saite")
+    std::env::var_os("APPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Spotify Lite")
 }
-/// `%LOCALAPPDATA%\Saite`: Zwischenspeicher und Soloist (`soloist\soloist.exe`, `soloist\data`, `soloist\cache`).
+/// `%LOCALAPPDATA%\Spotify Lite`: Zwischenspeicher und Soloist (`soloist\soloist.exe`, `soloist\data`, `soloist\cache`).
 pub fn local_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Saite")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("Spotify Lite")
 }
 impl Settings {
     fn path() -> PathBuf {

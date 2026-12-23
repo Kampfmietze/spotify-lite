@@ -25,7 +25,7 @@ use auth::{Keyring, TokenStore};
 use cache::Cache;
 use client::{Config, Inner, lock};
 use endpoints::Job;
-use saite_core::{ApiCmd, Sink};
+use lite_core::{ApiCmd, Sink};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, atomic::Ordering},
@@ -35,6 +35,23 @@ use tokio::{
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     task::{JoinHandle, JoinSet},
 };
+
+/// Unter diesem Namen steht die Anmeldung in der Windows-Anmeldeinformationsverwaltung.
+const SERVICE: &str = "Spotify Lite";
+
+/// Übernimmt die Anmeldung aus einem früheren Dienstnamen, falls es hier noch keine gibt. Die alte bleibt stehen.
+pub fn copy_sign_in(from: &'static str, client_id: &str) -> bool {
+    copy_token(&Keyring { service: from }, &Keyring { service: SERVICE }, client_id)
+}
+fn copy_token(old: &dyn TokenStore, new: &dyn TokenStore, client_id: &str) -> bool {
+    match (new.load(client_id), old.load(client_id)) {
+        (Ok(None), Ok(Some(t))) => new.save(client_id, &t).is_ok() && new.load(client_id) == Ok(Some(t)),
+        _ => false,
+    }
+}
+pub fn forget_sign_in(service: &'static str, client_id: &str) {
+    let _ = Keyring { service }.delete(client_id);
+}
 
 pub struct Api {
     inner: Arc<Inner>,
@@ -53,7 +70,7 @@ impl Api {
         client_id: Option<String>,
         sink: Sink,
     ) -> Api {
-        let store = Arc::new(Keyring { service: "Saite" });
+        let store = Arc::new(Keyring { service: SERVICE });
         Self::start_with(rt, client, cache_dir, client_id, sink, Config::default(), store)
     }
 

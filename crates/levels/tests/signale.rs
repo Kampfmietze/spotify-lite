@@ -8,7 +8,7 @@
 
 use std::f32::consts::TAU;
 
-use saite_levels::{Snapshot, Wave, rms_db, undo_volume};
+use lite_levels::{Snapshot, Wave, rms_db, undo_volume};
 
 const RATE: usize = 48_000;
 const BLOCK: usize = RATE / 100;

@@ -1,14 +1,17 @@
-"""Heftet Saite an die Taskleiste: öffnet per UI-Automation das Kontextmenü ihres Taskleistensymbols
-und löst dort „An Taskleiste anheften“ aus. Bewegt weder Maus noch Tastatur. Braucht: pip install comtypes
+"""Heftet Spotify Lite an die Taskleiste: öffnet per UI-Automation das Kontextmenü ihres Taskleistensymbols
+und löst dort „An Taskleiste anheften“ aus. Mit --loesen <Name> stattdessen einen alten Eintrag lösen. Bewegt weder Maus noch Tastatur. Braucht: pip install comtypes
 Blendet sich die Taskleiste automatisch aus, wird das für die Dauer des Vorgangs abgeschaltet und danach wiederhergestellt.
-Aufruf: python -u tools/anheften.py [--nur-zeigen]"""
+Aufruf: python -u tools/anheften.py [--nur-zeigen] [--loesen <Name>]"""
 import atexit, ctypes, os, subprocess, sys, time
 from ctypes import wintypes as wt
 import comtypes, comtypes.client
 comtypes.client.GetModule("UIAutomationCore.dll")
 from comtypes.gen import UIAutomationClient as U
 
-EXE = os.path.expandvars(r"%LOCALAPPDATA%\Programs\Saite\saite.exe")
+EXE = os.path.expandvars(r"%LOCALAPPDATA%\Programs\Spotify Lite\spotify-lite.exe")
+LOESEN = sys.argv[sys.argv.index("--loesen") + 1] if "--loesen" in sys.argv else None
+NAME = LOESEN or "Spotify Lite"
+PUNKT = ("Von Taskleiste lösen", "Unpin from taskbar") if LOESEN else ("An Taskleiste anheften", "Pin to taskbar")
 PINS = os.path.expandvars(r"%APPDATA%\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar")
 
 class AppBar(ctypes.Structure):
@@ -31,7 +34,7 @@ tray = root.FindFirst(U.TreeScope_Children, prop(U.UIA_ClassNamePropertyId, "She
 
 def button():
     for e in found(tray, U.TreeScope_Descendants, prop(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId)):
-        if (e.CurrentName or "").startswith("Saite") and r"Programs\Saite" in (e.CurrentAutomationId or ""):
+        if (e.CurrentName or "").startswith(NAME):
             return e
 def menu_items():
     # Die Sprungliste gehört nicht dem Explorer, sondern einem eigenen Windows-Prozess.
@@ -47,16 +50,17 @@ def wait(f, s=10):
 def pin_item():
     for _, e in menu_items():
         n = e.CurrentName or ""
-        if n in ("An Taskleiste anheften", "Pin to taskbar"):
+        if n in PUNKT:
             return e
 
 old = appbar(GET)
 if old & AUTOHIDE:
     atexit.register(lambda: appbar(SET, old))
     appbar(SET, old & ~AUTOHIDE)
-p = subprocess.Popen([EXE, "--demo", "--szenario", "0.2"], stdout=subprocess.DEVNULL)
-atexit.register(p.terminate)
-b = wait(button) or sys.exit("Kein Taskleistensymbol namens Saite gefunden.")
+if not LOESEN:
+    p = subprocess.Popen([EXE, "--demo", "--szenario", "0.2"], stdout=subprocess.DEVNULL)
+    atexit.register(p.terminate)
+b = wait(button) or sys.exit(f"Kein Taskleistensymbol namens {NAME} gefunden.")
 print("Symbol:", b.CurrentName, "|", b.CurrentClassName, "|", b.CurrentAutomationId)
 b.QueryInterface(U.IUIAutomationElement3).ShowContextMenu()
 item = wait(pin_item, 6)
@@ -68,5 +72,8 @@ print("Menüpunkt:", item.CurrentName, "|", item.CurrentClassName, item.CurrentC
 if "--nur-zeigen" in sys.argv:
     sys.exit(0)
 item.GetCurrentPattern(U.UIA_InvokePatternId).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
-ok = wait(lambda: [f for f in os.listdir(PINS) if f.lower().startswith("saite")], 6)
-print("Angeheftet:", ok or "nein")
+da = lambda: [f for f in os.listdir(PINS) if f.startswith(NAME)]
+if LOESEN:
+    print("Gelöst:", "ja" if wait(lambda: not da(), 6) else "nein")
+else:
+    print("Angeheftet:", wait(da, 6) or "nein")

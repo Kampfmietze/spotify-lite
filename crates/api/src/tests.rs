@@ -6,8 +6,8 @@ use crate::{
     client::Config,
     crypto, next_offset, page_size,
 };
+use lite_core::{ApiCmd, ApiEvent, Context, Event, Fault, Id, Kind, Uri};
 use reqwest::Url;
-use saite_core::{ApiCmd, ApiEvent, Context, Event, Fault, Id, Kind, Uri};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -110,7 +110,7 @@ impl Rig {
     fn new(token: Option<&str>, handler: impl Fn(&Asked) -> Option<Reply> + Send + Sync + 'static) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("saite-api-test-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lite-api-test-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = Arc::new(MemoryStore::default());
         if let Some(t) = token {
@@ -130,7 +130,7 @@ impl Rig {
         self.api = None;
         let (tx, rx) = mpsc::channel();
         let tx = Mutex::new(tx);
-        let sink: saite_core::Sink = Arc::new(move |e| {
+        let sink: lite_core::Sink = Arc::new(move |e| {
             if let Event::Api(e) = e {
                 let _ = tx.lock().unwrap().send(e);
             }
@@ -263,7 +263,7 @@ fn playlist(n: u32, owner: &str, snapshot: &str) -> Value {
 fn tracks(of: Context, offset: u32) -> ApiCmd {
     ApiCmd::Tracks { of, offset }
 }
-fn loaded(e: ApiEvent) -> (u32, saite_core::TrackPage) {
+fn loaded(e: ApiEvent) -> (u32, lite_core::TrackPage) {
     match e {
         ApiEvent::Tracks { offset, page: Ok(page), .. } => (offset, page),
         other => panic!("{other:?}"),
@@ -826,7 +826,7 @@ fn abspielen_auf_einem_geraet() {
             let device = |id: &str, name: &str, off: bool| {
                 json!({ "id": id, "name": name, "type": "Computer", "is_active": false, "is_restricted": off, "volume_percent": 40 })
             };
-            Some(ok(json!({ "devices": [device("fern", "Fernseher", true), device(id, "Saite", false)] })))
+            Some(ok(json!({ "devices": [device("fern", "Fernseher", true), device(id, "Spotify Lite", false)] })))
         }
         "/me/player/play" => Some(match a.query.get("device_id").map(|d| &**d) {
             Some("alt") => status(404, r#"{"error":{"status":404,"message":"Device not found"}}"#),
@@ -841,7 +841,7 @@ fn abspielen_auf_einem_geraet() {
     .signed_in();
     let (t, list) = (uri(Kind::Track, 1), uri(Kind::Playlist, 2));
     // Die gemerkte ID ist veraltet: einmal neu suchen, dann klappt es ohne Meldung.
-    rig.send(ApiCmd::PlayContext { of: Context::Uri(list), track: Some(t), device: "saite".into() });
+    rig.send(ApiCmd::PlayContext { of: Context::Uri(list), track: Some(t), device: "spotify lite".into() });
     rig.quiet();
     assert_eq!(rig.count("PUT", "/me/player/play"), 2);
     let ask = rig.last("PUT", "/me/player/play");
@@ -851,7 +851,7 @@ fn abspielen_auf_einem_geraet() {
     rig.send(ApiCmd::PlayContext { of: Context::Liked, track: None, device: "neu".into() });
     rig.quiet();
     assert_eq!(rig.last("PUT", "/me/player/play").json(), json!({ "context_uri": "spotify:user:oliver:collection" }));
-    rig.send(ApiCmd::PlayTracks { tracks: vec![t, list], device: "Saite".into() });
+    rig.send(ApiCmd::PlayTracks { tracks: vec![t, list], device: "Spotify Lite".into() });
     rig.quiet();
     assert_eq!(rig.last("PUT", "/me/player/play").json(), json!({ "uris": [t.to_string()] }));
     assert_eq!(rig.count("GET", "/me/player/devices"), 2, "Namen werden kurz gemerkt");
@@ -864,7 +864,7 @@ fn abspielen_auf_einem_geraet() {
     assert_eq!(failed(&rig), Fault::NoDevice);
     rig.send(ApiCmd::PlayTracks { tracks: vec![t], device: "Küche".into() });
     assert_eq!(failed(&rig), Fault::NoDevice);
-    rig.send(ApiCmd::Transfer { device: "Saite".into(), play: true });
+    rig.send(ApiCmd::Transfer { device: "Spotify Lite".into(), play: true });
     assert_eq!(failed(&rig), Fault::NeedsPremium);
     assert_eq!(rig.last("PUT", "/me/player").json(), json!({ "device_ids": ["neu"], "play": true }));
     rig.send(ApiCmd::Devices);
@@ -901,8 +901,20 @@ fn kein_token_in_debug_oder_auf_der_platte() {
 }
 
 #[test]
+fn anmeldung_zieht_um_und_ueberschreibt_nichts() {
+    let (old, new) = (MemoryStore::default(), MemoryStore::default());
+    assert!(!super::copy_token(&old, &new, "id"), "nichts da");
+    old.save("id", &Secret::new("alt")).unwrap();
+    assert!(super::copy_token(&old, &new, "id"));
+    assert_eq!((old.load("id"), new.load("id")), (Ok(Some(Secret::new("alt"))), Ok(Some(Secret::new("alt")))));
+    new.save("id", &Secret::new("neu")).unwrap();
+    assert!(!super::copy_token(&old, &new, "id"), "die neue Anmeldung bleibt");
+    assert_eq!(new.load("id"), Ok(Some(Secret::new("neu"))));
+}
+
+#[test]
 fn anmeldeinformationsverwaltung() {
-    let store = Keyring { service: "Saite-Test-Api" };
+    let store = Keyring { service: "Spotify-Lite-Test-Api" };
     let client = format!("test-{}", std::process::id());
     let token = Secret::new("x".repeat(2000));
     let _ = store.delete(&client);

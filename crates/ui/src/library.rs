@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Icon, ink, square, white},
 };
 use egui::{Id, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
-use saite_core::{Action, Context, Item, Kind, Load, Route, Uri, style, text};
+use lite_core::{Action, Context, Item, Kind, Load, Route, Uri, style, text};
 
 pub fn route_of(uri: Uri) -> Route {
     match uri.kind {

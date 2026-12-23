@@ -6,7 +6,7 @@ use crate::{
     version,
 };
 use futures_util::{SinkExt, StreamExt};
-use saite_core::{EngineCmd, EngineEvent, Event, Fault, Sink, now_ms};
+use lite_core::{EngineCmd, EngineEvent, Event, Fault, Sink, now_ms};
 use std::{
     io,
     net::Ipv4Addr,

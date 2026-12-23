@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Icon, ink, square, white},
 };
 use egui::{Id, Rect, Ui, pos2, vec2};
-use saite_core::{Action, SecretText, SetupStep, style, text};
+use lite_core::{Action, SecretText, SetupStep, style, text};
 
 const DASHBOARD: &str = "https://developer.spotify.com/dashboard";
 const SOLOIST: &str = "https://developer.spotify.com/dashboard/soloist";

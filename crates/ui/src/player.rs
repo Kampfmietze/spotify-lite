@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Icon, Slider, ink, square, white},
 };
 use egui::{CursorIcon, Id, Rect, Role, Sense, Ui, WidgetInfo, pos2, vec2};
-use saite_core::{Action, PlayStatus, Repeat, Side, style, text};
+use lite_core::{Action, PlayStatus, Repeat, Side, style, text};
 
 pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let p = l.player;
@@ -28,7 +28,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         let at = pos2(x, cy - 19.0);
         let r = widgets::link(ui, Id::unique("player-title"), at, &t.name, style::BODY_STRONG, 1.0, w, cx);
         if r.clicked() {
-            cx.act(Action::Go(crate::library::route_of(saite_core::Uri::new(saite_core::Kind::Album, t.album.id))));
+            cx.act(Action::Go(crate::library::route_of(lite_core::Uri::new(lite_core::Kind::Album, t.album.id))));
         }
         tracks::artists(ui, Id::unique("player-artists"), pos2(x, cy + 1.0), t, style::SMALL, style::TEXT_DIM, w, cx);
         let saved = store.saved.contains(&t.uri());

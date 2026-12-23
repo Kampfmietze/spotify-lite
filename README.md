@@ -1,10 +1,10 @@
-# Saite
+# Spotify Lite
 
 Eine native Spotify-App für Windows 11, komplett in Rust. Privat, nur für diesen Rechner: kein öffentliches Repo, kein veröffentlichter Build.
 
 ## Einrichten (einmalig, mit Spotify Premium)
 
-Starte **Saite** über die Taskleiste oder das Startmenü. Die App führt durch drei Schritte.
+Starte **Spotify Lite** über die Taskleiste oder das Startmenü. Die App führt durch drei Schritte.
 
 **1. Konto verbinden**
 1. Klick auf „Dashboard öffnen“ und dort auf „Create app“.
@@ -19,10 +19,10 @@ Starte **Saite** über die Taskleiste oder das Startmenü. Die App führt durch 
 
 **3. Gerät koppeln**
 1. Öffne die Spotify-App auf diesem Rechner und spiel einen Titel.
-2. Wähl dort in der Geräteliste „Saite“. Fragt die Windows-Firewall nach, erlaube private Netzwerke.
-3. Klick in Saite auf „Fertig“. Die Spotify-App kannst du danach schließen.
+2. Wähl dort in der Geräteliste „Spotify Lite“. Fragt die Windows-Firewall nach, erlaube private Netzwerke.
+3. Klick in Spotify Lite auf „Fertig“. Die Spotify-App kannst du danach schließen.
 
-Soloist läuft 90 Tage nach seinem Baudatum ab. Saite weist ab 14 Tagen vorher darauf hin und lädt auf Klick die neue Fassung. Die Anmeldung bei Spotify gilt 180 Tage.
+Soloist läuft 90 Tage nach seinem Baudatum ab. Spotify Lite weist ab 14 Tagen vorher darauf hin und lädt auf Klick die neue Fassung. Die Anmeldung bei Spotify gilt 180 Tage.
 
 ## Tasten
 
@@ -41,19 +41,19 @@ Klick markiert, Doppelklick spielt, Rechtsklick öffnet das Menü. Titel lassen 
 
 | Ort | Inhalt |
 |---|---|
-| `%APPDATA%\Saite\settings.json` | Farben, Lautstärke, Client ID |
-| `%LOCALAPPDATA%\Saite\cache` | Cover, Lyrics, Bibliothek |
-| `%LOCALAPPDATA%\Saite\soloist` | Soloist, sein Schlüssel und sein Zwischenspeicher |
-| Windows-Anmeldeinformationen, „Saite“ | Anmeldung bei Spotify |
-| `%APPDATA%\Saite\spotify-logo.png` | optional: weißes Spotify-Logo von [Spotifys Gestaltungsseite](https://developer.spotify.com/documentation/design). Ohne die Datei steht dort Text |
+| `%APPDATA%\Spotify Lite\settings.json` | Farben, Lautstärke, Client ID |
+| `%LOCALAPPDATA%\Spotify Lite\cache` | Cover, Lyrics, Bibliothek |
+| `%LOCALAPPDATA%\Spotify Lite\soloist` | Soloist, sein Schlüssel und sein Zwischenspeicher |
+| Windows-Anmeldeinformationen, „Spotify Lite“ | Anmeldung bei Spotify |
+| `%APPDATA%\Spotify Lite\spotify-logo.png` | optional: weißes Spotify-Logo von [Spotifys Gestaltungsseite](https://developer.spotify.com/documentation/design). Ohne die Datei steht dort Text |
 
 ## Demo ohne Konto
 
 ```
-saite --demo
-saite --demo --farben Nordsee
-saite --demo --shot lyrics bild.png
-saite --demo --szenario 30          # Messlauf: RAM und CPU über 30 Minuten Musik
+spotify-lite --demo
+spotify-lite --demo --farben Nordsee
+spotify-lite --demo --shot lyrics bild.png
+spotify-lite --demo --szenario 30          # Messlauf: RAM und CPU über 30 Minuten Musik
 ```
 
 ## Bauen
@@ -65,4 +65,4 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
 ```
 
-`tools/logo.py` zeichnet das Symbol, `tools/anheften.py` heftet Saite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.
+`tools/anheften.py` heftet Spotify Lite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.

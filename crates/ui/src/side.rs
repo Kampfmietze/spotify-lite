@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Icon, ink, square},
 };
 use egui::{Id, Rect, Role, Sense, Ui, WidgetInfo, pos2, vec2};
-use saite_core::{Action, Load, Side, Track, style, text};
+use lite_core::{Action, Load, Side, Track, style, text};
 use std::sync::Arc;
 
 pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {

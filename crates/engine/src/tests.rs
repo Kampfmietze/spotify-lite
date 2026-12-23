@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)]
 use crate::{Engine, EngineConfig, save_key, supervisor::Timing};
 use futures_util::{SinkExt, StreamExt};
-use saite_core::{EngineCmd, EngineEvent, Event, Fault, PlayStatus, Repeat, SecretText, Uri};
+use lite_core::{EngineCmd, EngineEvent, Event, Fault, PlayStatus, Repeat, SecretText, Uri};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -42,7 +42,7 @@ struct Fake {
 impl Fake {
     async fn new(body: &str) -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let name = format!("saite-engine-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
+        let name = format!("lite-engine-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let dir = std::env::temp_dir().join(name);
         fs::create_dir_all(&dir).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -199,7 +199,10 @@ async fn verbindet_und_uebersetzt() {
 
     let starts = fake.starts();
     let args = starts[0].replace('"', "");
-    assert!(args.starts_with("--device-name Saite --ws 127.0.0.1:0 --cache-size 512 --initial-volume 33"), "{args}");
+    assert!(
+        args.starts_with("--device-name Spotify Lite --ws 127.0.0.1:0 --cache-size 512 --initial-volume 33"),
+        "{args}"
+    );
     assert!(args.contains("--data-dir ") && args.contains("--cache-dir "), "{args}");
 }
 

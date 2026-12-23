@@ -1,6 +1,6 @@
 //! Antworten der Web API, nur mit den Feldern, die wir brauchen, und ihre Umwandlung in die Typen aus `core`.
 //! Fast alles ist wahlfrei: Spotify hat 2026 mehrfach Felder entfernt, und lokale Dateien haben kaum welche.
-use saite_core::{AlbumRef, ArtistRef, Cover, Covers, Device, Id, Item, Kind, Me, Track, Uri};
+use lite_core::{AlbumRef, ArtistRef, Cover, Covers, Device, Id, Item, Kind, Me, Track, Uri};
 use serde::{Deserialize, de::IgnoredAny};
 use std::{
     collections::HashMap,

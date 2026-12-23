@@ -1,9 +1,9 @@
 //! Alles, was im Hintergrund läuft: Laufzeit, Web API, Soloist, Mitschnitt, Lyrics, Medientasten.
 use crate::install;
-use saite_api::Api;
-use saite_core::{settings::local_dir, *};
-use saite_engine::{Engine, EngineConfig};
-use saite_levels::Meter;
+use lite_api::Api;
+use lite_core::{settings::local_dir, *};
+use lite_engine::{Engine, EngineConfig};
+use lite_levels::Meter;
 use souvlaki::{MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig};
 use std::{
     sync::{Arc, Mutex, PoisonError, mpsc},
@@ -43,7 +43,7 @@ impl Backend {
             .build()
             .map_err(|e| e.to_string())?;
         let client = reqwest::Client::builder()
-            .user_agent(concat!("Saite/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Spotify-Lite/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(10))
             .pool_max_idle_per_host(2)
             .build()
@@ -70,7 +70,7 @@ impl Backend {
         self.rt.handle()
     }
     fn media_keys(&self, hwnd: isize) -> Option<MediaControls> {
-        let cfg = PlatformConfig { dbus_name: "saite", display_name: text::APP, hwnd: Some(hwnd as *mut _) };
+        let cfg = PlatformConfig { dbus_name: "spotify-lite", display_name: text::APP, hwnd: Some(hwnd as *mut _) };
         let mut m = MediaControls::new(cfg).ok()?;
         let sink = self.sink.clone();
         m.attach(move |e| {
@@ -175,7 +175,7 @@ impl Backend {
         let (rt, sink) = (self.rt.handle().clone(), self.sink.clone());
         self.job(move || {
             let r = match install::find_exe() {
-                Some(exe) => rt.block_on(saite_engine::save_key(&exe, &install::data_dir(), &key)),
+                Some(exe) => rt.block_on(lite_engine::save_key(&exe, &install::data_dir(), &key)),
                 None => Err(Fault::SoloistMissing),
             };
             sink(Event::Install(r.map(|()| InstallStep::KeySaved)));
@@ -186,7 +186,7 @@ impl Backend {
         {
             let (client, sink) = (self.client.clone(), self.sink.clone());
             self.rt.spawn(async move {
-                let result = saite_lyrics::fetch(&client, &local_dir().join("cache").join("lyrics"), &t).await;
+                let result = lite_lyrics::fetch(&client, &local_dir().join("cache").join("lyrics"), &t).await;
                 sink(Event::Lyrics { track: t.id, result });
             });
         }

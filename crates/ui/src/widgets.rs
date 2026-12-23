@@ -8,7 +8,7 @@ use egui::{
     text::{LayoutJob, TextFormat},
     vec2,
 };
-use saite_core::{
+use lite_core::{
     Covers, Oklab, Palette, color,
     style::{self, Type},
 };

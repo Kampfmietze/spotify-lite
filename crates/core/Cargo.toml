@@ -1,5 +1,5 @@
 [package]
-name = "saite-core"
+name = "lite-core"
 version.workspace = true
 edition.workspace = true
 

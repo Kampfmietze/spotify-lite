@@ -1,11 +1,11 @@
-//! Die Formel der Saite, ohne Windows und ohne Uhr: Pegel hinein, Verlauf heraus.
+//! Die Formel der Welle, ohne Windows und ohne Uhr: Pegel hinein, Verlauf heraus.
 
 /// Länge des Verlaufs: 1,6 Sekunden bei 60 Werten je Sekunde.
 pub const HIST: usize = 96;
 /// Steht für digitale Stille, damit nirgends −∞ gerechnet wird.
 pub const SILENCE_DB: f32 = -120.0;
 
-/// Der bereinigte Pegel bleibt in diesen Grenzen. Unter −42 dB ist die Saite ohnehin still; ein tieferer
+/// Der bereinigte Pegel bleibt in diesen Grenzen. Unter −42 dB ist die Linie ohnehin still; ein tieferer
 /// Boden würde `slow` nach einer Pause nur länger klettern lassen. Oben fängt es eine falsche Lautstärke ab.
 const DB_MIN: f32 = -80.0;
 const DB_MAX: f32 = 60.0;
@@ -26,7 +26,7 @@ const CALM_STEPS: u16 = 384;
 /// Nach einem Aussetzer nicht mehr nachrechnen, als der Verlauf fasst.
 const MAX_TICK_S: f32 = 2.0;
 
-/// Ein Bild der Saite.
+/// Ein Bild der Welle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Snapshot {
     /// `h`, geglättet, neuester Wert zuerst, 60 Werte je Sekunde, ohne den Faktor 11.
@@ -41,7 +41,7 @@ impl Default for Snapshot {
     }
 }
 
-/// Die gezupfte Saite. Beginnt aktiv, gerade und mit 100 % Lautstärke.
+/// Die gezupfte Linie. Beginnt aktiv, gerade und mit 100 % Lautstärke.
 #[derive(Clone, Debug)]
 pub struct Wave {
     fast: f32,
@@ -114,7 +114,7 @@ impl Wave {
         self.volume = percent.min(100);
     }
 
-    /// `false` führt die ganze Saite in 400 ms zur geraden Linie, `true` ebenso weich zurück.
+    /// `false` führt die ganze Linie in 400 ms zur geraden Linie, `true` ebenso weich zurück.
     pub fn set_active(&mut self, playing: bool) {
         self.active = playing;
     }
@@ -264,7 +264,7 @@ mod tests {
             let other = run(frames);
             assert!(reference.hist.iter().zip(other.hist).all(|(a, b)| (a - b).abs() < 1e-5), "{frames}");
         }
-        // Eine Sekunde sind genau 60 Werte, davor ist die Saite gerade (2 Werte Rand durch die Glättung).
+        // Eine Sekunde sind genau 60 Werte, davor ist die Linie gerade (2 Werte Rand durch die Glättung).
         assert!(reference.hist[62..].iter().all(|h| *h == 0.0));
         assert!(reference.hist[59] != 0.0);
     }

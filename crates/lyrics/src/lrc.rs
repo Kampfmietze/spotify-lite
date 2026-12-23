@@ -1,5 +1,5 @@
 //! LRC lesen und die aktive Zeile finden.
-use saite_core::LyricLine;
+use lite_core::LyricLine;
 
 /// Versteht `[mm:ss]`, `[mm:ss.xx]` und `[mm:ss.xxx]`, mehrere Stempel je Zeile und `[offset:±ms]`.
 /// Zeilen ohne gültigen Stempel fallen weg. Leerer Text bleibt und bedeutet Pause.

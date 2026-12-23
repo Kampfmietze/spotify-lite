@@ -1,7 +1,7 @@
-//! `saite --demo --szenario <minuten>`: Messlauf aus Kapitel 5. Schreibt privaten Arbeitssatz und CPU nach stdout.
+//! `spotify-lite --demo --szenario <minuten>`: Messlauf aus Kapitel 5. Schreibt privaten Arbeitssatz und CPU nach stdout.
 use crate::{demo, logic::Logic, win};
 use egui::{Event as Ev, MouseWheelUnit, TouchPhase, pos2, vec2};
-use saite_core::*;
+use lite_core::*;
 use std::time::Instant;
 
 const SCROLL_S: f32 = 7.0;

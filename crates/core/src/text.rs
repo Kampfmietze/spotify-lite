@@ -3,7 +3,7 @@ use crate::model::Fault;
 
 macro_rules! texts { ($($n:ident = $v:literal;)*) => { $(pub const $n: &str = $v;)* } }
 texts! {
-    APP = "Saite";
+    APP = "Spotify Lite";
     LIBRARY = "Bibliothek"; NOW = "Läuft gerade"; HOME = "Start"; SEARCH = "Suche"; QUEUE = "Warteschlange";
     DEVICES = "Geräte"; LYRICS = "Lyrics"; COLORS = "Farben"; LIKED = "Lieblingssongs";
     SEARCH_HINT = "Titel, Künstler, Alben"; FILTER_HINT = "Bibliothek filtern";
@@ -37,24 +37,24 @@ texts! {
     LIGHT_1 = "Licht 1"; LIGHT_2 = "Licht 2"; LIGHT_3 = "Licht 3"; ACCENT = "Akzent"; ACCENT_FROM_COVER = "Akzent vom Cover";
     TAKE_FROM_COVER = "Vom Cover übernehmen"; COMBO_NAME = "Name der Kombination"; SEE_THROUGH = "Durchsicht zum Desktop";
     SIGN_IN = "Anmelden"; SIGN_OUT = "Abmelden"; CONTINUE = "Weiter"; DONE = "Fertig"; COPY = "Kopieren";
-    SETUP_TITLE = "Saite einrichten"; SETUP_1 = "Konto verbinden"; SETUP_2 = "Soloist laden"; SETUP_3 = "Gerät koppeln";
+    SETUP_TITLE = "Spotify Lite einrichten"; SETUP_1 = "Konto verbinden"; SETUP_2 = "Soloist laden"; SETUP_3 = "Gerät koppeln";
     SETUP_1_TEXT = "Leg im Spotify-Dashboard eine App mit „Web API“ an. Trag die Adresse unten als Redirect-URI ein und füg hier die Client ID ein.";
     SETUP_REDIRECT = "http://127.0.0.1:8898/callback"; CLIENT_ID = "Client ID"; OPEN_DASHBOARD = "Dashboard öffnen";
     SETUP_WAIT_BROWSER = "Bestätige die Anmeldung im Browser.";
-    SETUP_2_TEXT = "Den Ton spielt Spotify Soloist, ein eigenes Programm von Spotify. Saite lädt es direkt von dort."; SETUP_2_KEY = "Erzeug auf der Soloist-Seite einen Schlüssel und füg ihn hier ein. Er bleibt auf diesem Rechner."; CHANGE_KEY = "Schlüssel ändern"; LATER = "Später";
+    SETUP_2_TEXT = "Den Ton spielt Spotify Soloist, ein eigenes Programm von Spotify. Spotify Lite lädt es direkt von dort."; SETUP_2_KEY = "Erzeug auf der Soloist-Seite einen Schlüssel und füg ihn hier ein. Er bleibt auf diesem Rechner."; CHANGE_KEY = "Schlüssel ändern"; LATER = "Später";
     OPEN_SOLOIST = "Soloist-Seite öffnen"; SOLOIST_KEY = "Soloist-Schlüssel"; DOWNLOAD_SOLOIST = "Soloist laden";
-    SETUP_3_TEXT = "Spiel in der Spotify-App auf diesem Rechner einen Titel und wähl in der Geräteliste „Saite“. Das ist nur einmal nötig.";
+    SETUP_3_TEXT = "Spiel in der Spotify-App auf diesem Rechner einen Titel und wähl in der Geräteliste „Spotify Lite“. Das ist nur einmal nötig.";
     SETUP_WAIT_PAIR = "Warte auf die Kopplung."; SETUP_PAIRED = "Gekoppelt.";
     LINK_COPIED = "Link kopiert"; ADDED_TO_QUEUE = "Zur Warteschlange hinzugefügt"; ADDED_TO_PLAYLIST = "Zur Playlist hinzugefügt";
 }
 
 pub fn fault(f: &Fault) -> String {
     match f {
-        Fault::Offline => "Keine Verbindung zum Internet. Prüf dein Netz, Saite versucht es weiter.".into(),
+        Fault::Offline => "Keine Verbindung zum Internet. Prüf dein Netz, Spotify Lite versucht es weiter.".into(),
         Fault::Throttled(s) => format!("Spotify bremst gerade. Neuer Versuch in {}.", seconds(*s)),
         Fault::Server => "Spotify antwortet nicht. Versuch es gleich noch einmal.".into(),
         Fault::SignedOut => "Deine Anmeldung ist abgelaufen. Melde dich neu an.".into(),
-        Fault::NeedsPremium => "Saite braucht Spotify Premium. Prüf dein Abo auf spotify.com.".into(),
+        Fault::NeedsPremium => "Spotify Lite braucht Spotify Premium. Prüf dein Abo auf spotify.com.".into(),
         Fault::NotAvailable => {
             "Diese Playlist gibt Spotify nicht an andere Apps weiter. In Spotify kannst du sie öffnen.".into()
         }
@@ -62,9 +62,9 @@ pub fn fault(f: &Fault) -> String {
         Fault::SoloistMissing => "Soloist fehlt. Lade es in der Einrichtung.".into(),
         Fault::SoloistExpired => "Diese Soloist-Version ist abgelaufen. Lade die neue.".into(),
         Fault::SoloistNotPaired => {
-            "Soloist ist nicht mit deinem Konto gekoppelt. Wähl in der Spotify-App das Gerät „Saite“.".into()
+            "Soloist ist nicht mit deinem Konto gekoppelt. Wähl in der Spotify-App das Gerät „Spotify Lite“.".into()
         }
-        Fault::SoloistCrashed => "Soloist wurde unerwartet beendet. Saite startet es neu.".into(),
+        Fault::SoloistCrashed => "Soloist wurde unerwartet beendet. Spotify Lite startet es neu.".into(),
         Fault::LyricsOffline => "LRCLIB antwortet nicht. Versuch es gleich noch einmal.".into(),
         Fault::Other(s) => format!("Das hat nicht geklappt: {s}"),
     }

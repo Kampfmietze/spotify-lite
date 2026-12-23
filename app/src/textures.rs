@@ -1,9 +1,9 @@
 //! Cover als GPU-Texturen, auf 24 MB begrenzt. Verdrängte Texturen gibt egui beim Drop frei.
 use crate::demo;
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2};
-use saite_artwork::{Artwork, Lru};
-use saite_core::Palette;
-use saite_ui::CoverSource;
+use lite_artwork::{Artwork, Lru};
+use lite_core::Palette;
+use lite_ui::CoverSource;
 use std::{collections::HashMap, sync::Arc};
 
 const BUDGET: usize = 24 * 1024 * 1024;
@@ -52,7 +52,7 @@ impl Textures {
             return Some(*p);
         }
         if let Some(n) = demo_number(url) {
-            let p = saite_artwork::palette(&demo::cover_rgb(n, 64), 64, 64);
+            let p = lite_artwork::palette(&demo::cover_rgb(n, 64), 64, 64);
             self.palettes.insert(url.into(), p);
             return Some(p);
         }
@@ -91,9 +91,9 @@ impl CoverSource for Textures {
     }
 }
 /// Spotifys weißes Logo liegt nicht bei. Wer es von Spotifys Gestaltungsseite lädt, legt es hier ab:
-/// `%APPDATA%\Saite\spotify-logo.png`
+/// `%APPDATA%\Spotify Lite\spotify-logo.png`
 fn load_logo(ctx: &Context) -> Option<TextureHandle> {
-    let b = std::fs::read(saite_core::settings::roaming_dir().join("spotify-logo.png")).ok()?;
+    let b = std::fs::read(lite_core::settings::roaming_dir().join("spotify-logo.png")).ok()?;
     let img = image::load_from_memory(&b).ok()?.thumbnail(320, 160).into_rgba8();
     let size = [img.width() as usize, img.height() as usize];
     let img = ColorImage::from_rgba_unmultiplied(size, &img);

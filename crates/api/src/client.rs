@@ -4,11 +4,11 @@ use crate::{
     cache::{Cache, Head},
     wire::{Albums, Failure, FailureBody},
 };
+use lite_core::{ApiEvent, Device, Event, Fault, Id, Me, Sink};
 use reqwest::{
     Method, StatusCode, Url,
     header::{CONTENT_LENGTH, RETRY_AFTER},
 };
-use saite_core::{ApiEvent, Device, Event, Fault, Id, Me, Sink};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
@@ -284,7 +284,7 @@ fn meaning(status: StatusCode, area: Area, failure: &FailureBody) -> Fault {
     match status {
         StatusCode::FORBIDDEN if premium => Fault::NeedsPremium,
         StatusCode::FORBIDDEN if message.contains("scope") => {
-            Fault::Other("Saite fehlt eine Berechtigung. Melde dich neu an.".into())
+            Fault::Other("Spotify Lite fehlt eine Berechtigung. Melde dich neu an.".into())
         }
         StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if area == Area::Playlist => Fault::NotAvailable,
         StatusCode::NOT_FOUND if area == Area::Player => Fault::NoDevice,

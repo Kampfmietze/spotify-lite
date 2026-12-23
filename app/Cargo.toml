@@ -1,21 +1,21 @@
 [package]
-name = "saite"
+name = "spotify-lite"
 version.workspace = true
 edition.workspace = true
 
 [features]
 default = ["lyrics"]
-lyrics = ["dep:saite-lyrics"]
+lyrics = ["dep:lite-lyrics"]
 
 [dependencies]
-saite-core.workspace = true
-saite-engine.workspace = true
-saite-api.workspace = true
-saite-levels.workspace = true
-saite-artwork.workspace = true
-saite-glass.workspace = true
-saite-ui.workspace = true
-saite-lyrics = { workspace = true, optional = true }
+lite-core.workspace = true
+lite-engine.workspace = true
+lite-api.workspace = true
+lite-levels.workspace = true
+lite-artwork.workspace = true
+lite-glass.workspace = true
+lite-ui.workspace = true
+lite-lyrics = { workspace = true, optional = true }
 eframe.workspace = true
 egui.workspace = true
 egui_glow.workspace = true

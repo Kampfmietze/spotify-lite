@@ -1,6 +1,6 @@
 //! Oberfläche. `app` ruft je Bild:
 //! 1. [`layout`] – wo liegen die Scheiben (für den Glas-Shader),
-//! 2. den Shader aus `saite-glass`,
+//! 2. den Shader aus `lite-glass`,
 //! 3. [`show`] – alle Bauteile; Ergebnisse stehen danach in `out`.
 mod colors;
 mod frame;
@@ -15,7 +15,7 @@ mod tracks;
 pub mod widgets;
 
 use egui::{Color32, Context, Id, Pos2, Rect, TextureId, Ui, Vec2, pos2, vec2};
-use saite_core::{Action, Kind, Store, Uri, style};
+use lite_core::{Action, Kind, Store, Uri, style};
 use std::collections::BTreeSet;
 
 /// Alle benutzten Symbole.
@@ -48,7 +48,7 @@ pub struct View {
     menu_was_open: bool,
     /// Seite eben gewechselt: Der zweite Klick eines Doppelklicks gehört noch zur alten.
     fresh_page: bool,
-    page_since: Option<(saite_core::Route, f64)>,
+    page_since: Option<(lite_core::Route, f64)>,
     pub bar_hover: f32,
     menu_picks_playlist: bool,
     selection: Selection,
@@ -80,8 +80,8 @@ struct Dialog {
 enum DialogKind {
     /// Diese Titel kommen gleich hinein.
     NewPlaylist(Vec<Uri>),
-    RenamePlaylist(saite_core::Id),
-    DeletePlaylist(saite_core::Id),
+    RenamePlaylist(lite_core::Id),
+    DeletePlaylist(lite_core::Id),
     SaveCombo,
     RenameCombo(usize),
 }
@@ -201,7 +201,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
 }
 
 fn content(ui: &mut Ui, r: Rect, cx: &mut Cx<'_>) {
-    use saite_core::Route;
+    use lite_core::Route;
     match cx.store.route.clone() {
         Route::Home => home::home(ui, r, cx),
         Route::Search => search::show(ui, r, cx),
@@ -234,7 +234,7 @@ impl Grid {
 }
 
 /// Kacheln für Alben, Künstler und Playlists.
-fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[saite_core::Item], cx: &mut Cx<'_>) {
+fn tiles(ui: &mut Ui, id: Id, a: widgets::Area, top: f32, g: &Grid, items: &[lite_core::Item], cx: &mut Cx<'_>) {
     for (i, it) in items.iter().enumerate() {
         let r = g.rect(top, i);
         if r.bottom() < a.view.top() || r.top() > a.view.bottom() {
@@ -267,7 +267,7 @@ fn header_text(ui: &Ui, at: Pos2, s: &str) {
 
 /// Links und Öffnen in Spotify am Ende fast jedes Menüs.
 fn menu_links(ui: &mut Ui, uri: Uri, cx: &mut Cx<'_>) {
-    use saite_core::text;
+    use lite_core::text;
     if widgets::menu_item(ui, text::COPY_LINK, true, cx) {
         cx.act(Action::CopyLink(uri));
         ui.close();

@@ -1,7 +1,7 @@
 //! Zustand ändern: Aktionen aus der Oberfläche und Ereignisse aus dem Hintergrund. Kein Zeichnen hier.
 use crate::{backend::Backend, demo, install};
 use egui::ViewportCommand;
-use saite_core::*;
+use lite_core::*;
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -246,7 +246,7 @@ impl Logic {
         };
         let start = from.and_then(|u| p.tracks.iter().position(|t| t.id == u.id)).unwrap_or(0);
         let list: Vec<Uri> = p.tracks[start..].iter().filter(|t| t.playable).take(LIKED_MAX).map(|t| t.uri()).collect();
-        let next = self.asked.get(&c).and_then(|last| saite_api::next_offset(c, *last, p.total));
+        let next = self.asked.get(&c).and_then(|last| lite_api::next_offset(c, *last, p.total));
         let blocked = self.blocked.get(&c).is_some_and(|t| *t > Instant::now());
         if list.len() < LIKED_MAX && next.is_some() && !blocked {
             return self.act(Action::LoadMore(c));
@@ -407,7 +407,7 @@ impl Logic {
                     // Erst weiter, wenn die vorige Seite angekommen ist.
                     let busy = self.paging.contains(&c) || self.blocked.get(&c).is_some_and(|t| *t > Instant::now());
                     let Some(last) = self.asked.get(&c).copied().filter(|_| !busy) else { return };
-                    if let Some(next) = saite_api::next_offset(c, last, p.total) {
+                    if let Some(next) = lite_api::next_offset(c, last, p.total) {
                         self.paging.insert(c);
                         self.api(ApiCmd::Tracks { of: c, offset: next });
                     }
@@ -776,7 +776,7 @@ impl Logic {
             .pages
             .get(&c)
             .and_then(Load::ready)
-            .is_some_and(|p| self.asked.get(&c).is_none_or(|last| saite_api::next_offset(c, *last, p.total).is_none()))
+            .is_some_and(|p| self.asked.get(&c).is_none_or(|last| lite_api::next_offset(c, *last, p.total).is_none()))
     }
     /// „Erneut versuchen“: erst die Ursache beheben, dann alles Fehlgeschlagene neu laden.
     fn retry(&mut self) {
@@ -1215,7 +1215,7 @@ impl Logic {
             // Eine späte Antwort von vor einem Neuladen passt nicht mehr und bleibt draußen.
             (Ok(p), Some(Load::Ready(old)))
                 if offset > 0
-                    && self.asked.get(&of).and_then(|l| saite_api::next_offset(of, *l, old.total)) == Some(offset) =>
+                    && self.asked.get(&of).and_then(|l| lite_api::next_offset(of, *l, old.total)) == Some(offset) =>
             {
                 old.total = p.total;
                 old.tracks.extend(p.tracks);

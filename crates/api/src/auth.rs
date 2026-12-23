@@ -5,8 +5,8 @@ use crate::{
     crypto,
     wire::User,
 };
+use lite_core::{ApiCmd, ApiEvent, Fault, Me};
 use reqwest::{StatusCode, Url, header};
-use saite_core::{ApiCmd, ApiEvent, Fault, Me};
 use serde::Deserialize;
 use std::{
     fmt,
@@ -444,8 +444,8 @@ async fn listen(port: u16) -> Result<TcpListener, Fault> {
 }
 
 const DONE: &str = "Angemeldet. Du kannst dieses Fenster schließen.";
-const FAILED: &str = "Die Anmeldung hat nicht geklappt. Versuch es in Saite noch einmal.";
-const FOREIGN: &str = "Diese Anmeldung gehört nicht zum laufenden Versuch. Starte sie in Saite neu.";
+const FAILED: &str = "Die Anmeldung hat nicht geklappt. Versuch es in Spotify Lite noch einmal.";
+const FOREIGN: &str = "Diese Anmeldung gehört nicht zum laufenden Versuch. Starte sie in Spotify Lite neu.";
 
 /// Wartet auf die eine echte Weiterleitung. Vorab geöffnete Verbindungen, Symbolabfragen und fremde `state`-Werte
 /// beenden den Versuch nicht, sonst könnte ihn jede Webseite stören.
@@ -508,7 +508,7 @@ async fn read_target(mut stream: TcpStream) -> Option<(TcpStream, String)> {
 }
 async fn respond(mut stream: TcpStream, status: &str, text: &str) {
     let page = format!(
-        "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><title>Saite</title>\
+        "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><title>Spotify Lite</title>\
          <body style=\"font:18px 'Segoe UI',sans-serif;margin:4rem\"><p>{text}</p></body></html>"
     );
     let answer = format!(

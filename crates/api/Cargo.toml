@@ -1,10 +1,10 @@
 [package]
-name = "saite-api"
+name = "lite-api"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-saite-core.workspace = true
+lite-core.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 serde.workspace = true

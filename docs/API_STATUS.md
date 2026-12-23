@@ -48,9 +48,9 @@ Nicht angefragt: `user-read-private` liefert Apps der Stufe „Personal“ laut 
 
 ## Weiterladen von Titeln
 
-- Eine Seite umfasst `saite_api::page_size(of)` Zeilen: 100 bei Playlists, sonst 50.
+- Eine Seite umfasst `lite_api::page_size(of)` Zeilen: 100 bei Playlists, sonst 50.
 - Lokale Dateien, Podcastfolgen und verschwundene Titel fehlen in `tracks`, zählen aber in `total` mit. Die nächste Seite beginnt bei
-  `offset + page_size(of)`, nicht bei der Zahl geladener Titel: `saite_api::next_offset(of, offset, page.total)`, `None` heißt fertig.
+  `offset + page_size(of)`, nicht bei der Zahl geladener Titel: `lite_api::next_offset(of, offset, page.total)`, `None` heißt fertig.
 - `offset` ist der Wert aus `ApiEvent::Tracks`. Ein krummer Wert in `ApiCmd::Tracks` wird auf den nächsten Seitenanfang aufgerundet,
   das Ereignis nennt den gerundeten.
 
@@ -66,4 +66,4 @@ Nicht angefragt: `user-read-private` liefert Apps der Stufe „Personal“ laut 
 
 Unter `<cache_dir>/api`: `me`, `library`, `home`, `playlist/<id>/…` (je `snapshot_id`), `album/<id>/…` und `artist/<id>` (24 h),
 `liked/…` (nur als Ersatz ohne Verbindung). Dateien älter als 30 Tage räumt der Start weg, Abmelden löscht alles.
-Das Refresh-Token liegt nur in der Windows-Anmeldeinformationsverwaltung: Dienst „Saite“, Benutzer = Client ID.
+Das Refresh-Token liegt nur in der Windows-Anmeldeinformationsverwaltung: Dienst „Spotify Lite“, Benutzer = Client ID.

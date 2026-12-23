@@ -7,7 +7,7 @@ use crate::{
     widgets,
 };
 use egui::{Id, Rect, Ui, Vec2, pos2};
-use saite_core::{Action, Load, style, text};
+use lite_core::{Action, Load, style, text};
 
 const SECTION: f32 = 26.0 + style::S12;
 

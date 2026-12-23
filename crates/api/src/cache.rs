@@ -1,6 +1,6 @@
 //! Plattenspeicher unter `<cache_dir>/api`: kleine JSON-Dateien, je Seite eine. Hier steht nie ein Token.
 use crate::wire::Albums;
-use saite_core::{
+use lite_core::{
     AlbumRef, ArtistPage, ArtistRef, Cover, Covers, Home, Id, Item, Library, Me, Track, TrackPage, Uri, now_ms,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};

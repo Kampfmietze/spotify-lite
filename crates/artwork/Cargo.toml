@@ -1,10 +1,10 @@
 [package]
-name = "saite-artwork"
+name = "lite-artwork"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-saite-core.workspace = true
+lite-core.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 image.workspace = true

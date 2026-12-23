@@ -4,7 +4,7 @@ use crate::{
     widgets::{self, Area, Icon, ink, square},
 };
 use egui::{Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
-use saite_core::{Action, Context, Fault, Kind, Load, Route, Track, Uri, style, text};
+use lite_core::{Action, Context, Fault, Kind, Load, Route, Track, Uri, style, text};
 use std::{collections::BTreeSet, sync::Arc};
 
 pub struct List<'a> {
@@ -15,7 +15,7 @@ pub struct List<'a> {
     pub covers: bool,
     pub album: bool,
     /// Eigene Playlist: Titel lassen sich entfernen.
-    pub playlist: Option<saite_core::Id>,
+    pub playlist: Option<lite_core::Id>,
 }
 
 /// Zeichnet die sichtbaren Zeilen ab `y0`.
@@ -408,7 +408,7 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
         }
     });
 }
-fn byline(ui: &Ui, at: egui::Pos2, p: &saite_core::TrackPage, w: f32, cx: &mut Cx<'_>) {
+fn byline(ui: &Ui, at: egui::Pos2, p: &lite_core::TrackPage, w: f32, cx: &mut Cx<'_>) {
     let mut x = at.x;
     if !p.by.is_empty() {
         let r = if let Some(a) = p.by_artist {

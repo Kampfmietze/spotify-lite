@@ -1,4 +1,4 @@
-//! Pegel eines einzelnen Prozesses und daraus die Bewegung der Saite.
+//! Pegel eines einzelnen Prozesses und daraus die Bewegung der Soundbar.
 //!
 //! [`Wave`] ist die reine Formel aus docs/STYLE.md, [`Meter`] speist sie aus dem Mitschnitt.
 //! Punkte daraus machen (Faktor 11, Abfall mit dem Abstand) ist Sache des Zeichnens.

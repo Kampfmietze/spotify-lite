@@ -1,6 +1,6 @@
 //! Alles, was `soloist.exe` startet: Aufruf, Job-Objekt, Schlüssel und Versionsabfrage.
 use crate::EngineConfig;
-use saite_core::{Fault, SecretText};
+use lite_core::{Fault, SecretText};
 use std::{
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
@@ -40,7 +40,7 @@ fn command(exe: &Path) -> Command {
 
 pub fn spawn(cfg: &EngineConfig, volume: u8) -> io::Result<Soloist> {
     let mut child = command(&cfg.exe)
-        .args(["--device-name", "Saite", "--ws", "127.0.0.1:0", "--cache-size", "512"])
+        .args(["--device-name", "Spotify Lite", "--ws", "127.0.0.1:0", "--cache-size", "512"])
         .args(["--initial-volume", &volume.min(100).to_string()])
         .arg("--data-dir")
         .arg(&cfg.data_dir)

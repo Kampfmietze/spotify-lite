@@ -4,7 +4,7 @@
 Die Typen stehen in `ids.rs`, `model.rs`, `msg.rs`, `state.rs`, `color.rs`, `style.rs`, `settings.rs`, `text.rs`. Lies die Dateien, die du brauchst.
 
 ## Regeln
-- Jedes Crate kennt nur `saite-core`. `app` verbindet sie.
+- Jedes Crate kennt nur `lite-core`. `app` verbindet sie.
 - Der UI-Thread besitzt `Store`. Hintergrundarbeit meldet `Event`s über `Sink`. Im UI-Thread blockiert nichts.
 - Ansichten lesen `&Store` und schieben `Action`s in `&mut Vec<Action>`. Sie ändern nichts selbst.
 - Kein `unwrap` bei Netz, Dateien, Prozessen. Tokens und Schlüssel erscheinen nie in Log, Fehlertext oder `Debug`.
@@ -33,7 +33,7 @@ impl Api {
 // levels
 pub struct Meter;                        // Drop beendet den Mitschnitt
 impl Meter {
-    pub fn start(pid: u32) -> Meter;     // eigener Thread; Fehler => stille Saite, nie Absturz
+    pub fn start(pid: u32) -> Meter;     // eigener Thread; Fehler => stille Linie, nie Absturz
     pub fn set_volume(&self, percent: u8);
     pub fn set_active(&self, playing: bool);   // false => in 400 ms gerade
     pub fn snapshot(&self) -> Snapshot;

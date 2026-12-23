@@ -1,5 +1,5 @@
 //! Plattencache: eine JSON-Datei je Titel im Unterordner `lyrics`.
-use saite_core::{Id, LyricLine, Lyrics};
+use lite_core::{Id, LyricLine, Lyrics};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},

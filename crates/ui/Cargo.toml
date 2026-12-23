@@ -1,10 +1,10 @@
 [package]
-name = "saite-ui"
+name = "lite-ui"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-saite-core.workspace = true
+lite-core.workspace = true
 egui.workspace = true
 egui-phosphor.workspace = true
 

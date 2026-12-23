@@ -1,10 +1,10 @@
 [package]
-name = "saite-levels"
+name = "lite-levels"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-saite-core.workspace = true
+lite-core.workspace = true
 wasapi.workspace = true
 
 [lints]

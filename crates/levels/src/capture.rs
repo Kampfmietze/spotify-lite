@@ -1,13 +1,13 @@
 //! Mitschnitt eines einzelnen Prozesses (samt Kindern) über WASAPI Process Loopback.
 //!
 //! Es wird nie Audio aufgehoben: Jedes Paket fließt sofort in die Quadratsumme des laufenden 10-ms-Blocks.
-//! Jeder Fehler heißt „stille Saite“; der Thread versucht es mit wachsendem Abstand neu.
+//! Jeder Fehler heißt „stille Linie“; der Thread versucht es mit wachsendem Abstand neu.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wasapi::{AudioClient, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
+use wasapi::{AudioClient, DeviceEnumerator, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
 
 use crate::wave::{SILENCE_DB, Snapshot, Wave, mean_square_db, square, undo_volume};
 
@@ -39,7 +39,7 @@ impl Meter {
     pub fn start(pid: u32) -> Meter {
         let shared = Arc::new(Shared::new());
         let worker = Arc::clone(&shared);
-        // Startet der Thread nicht, bleibt die Saite eben gerade.
+        // Startet der Thread nicht, bleibt die Linie eben gerade.
         let _ = thread::Builder::new().name("pegel".into()).stack_size(512 * 1024).spawn(move || run(&worker, pid));
         Meter { shared }
     }
@@ -49,7 +49,7 @@ impl Meter {
         self.shared.change(|s| s.wave.set_volume(percent));
     }
 
-    /// `false` führt die Saite in 400 ms zur geraden Linie, danach schläft der Thread.
+    /// `false` führt die Linie in 400 ms zur geraden Linie, danach schläft der Thread.
     pub fn set_active(&self, playing: bool) {
         self.shared.change(|s| s.playing = playing);
     }
@@ -122,7 +122,7 @@ impl Shared {
         state.wave.tick(BLOCK_S);
     }
 
-    /// Wartet, bis `done` gilt oder `until` erreicht ist, und lässt die Saite dabei ausklingen. Liegt sie
+    /// Wartet, bis `done` gilt oder `until` erreicht ist, und lässt die Linie dabei ausklingen. Liegt sie
     /// gerade, schläft der Thread ohne Takt. Falsch heißt: Der `Meter` ist weg.
     fn wait(&self, until: Option<Instant>, done: impl Fn(&State) -> bool) -> bool {
         let mut last = Instant::now();
@@ -257,6 +257,25 @@ fn record(shared: &Shared, pid: u32, patience: Duration, heard: &mut bool) -> Re
             return Ok(End::Deaf);
         }
     }
+}
+
+/// Gibt der Tonsitzung dieses Prozesses Namen und Symbol der App, damit der Lautstärkemixer nicht „soloist“ zeigt.
+fn name_session(pid: u32) -> Result<(), WasapiError> {
+    let icon = std::env::current_exe().map(|p| format!("{},0", p.display())).unwrap_or_default();
+    let devices = DeviceEnumerator::new()?.get_device_collection(Direction::Render)?;
+    // Ein störrisches Gerät hält die anderen nicht auf.
+    for device in (&devices).into_iter().flatten() {
+        let Ok(sessions) = device.get_iaudiosessionmanager().and_then(|m| m.get_audiosessionenumerator()) else {
+            continue;
+        };
+        for s in (0..sessions.get_count()?).filter_map(|i| sessions.get_session(i).ok()) {
+            if s.get_process_id().is_ok_and(|p| p == pid) {
+                s.set_display_name(lite_core::text::APP)?;
+                s.set_icon_path(&icon)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Quadratsumme des laufenden 10-ms-Blocks.

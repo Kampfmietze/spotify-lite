@@ -1,5 +1,5 @@
 //! Demo-Modus: erfundene Bibliothek, erzeugte Cover, künstlicher Pegel. Kein Konto, kein Netz.
-use saite_core::*;
+use lite_core::*;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},

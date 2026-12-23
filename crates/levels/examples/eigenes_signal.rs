@@ -1,12 +1,12 @@
 //! Selbsttest: spielt 2 Sekunden lang einen sehr leisen Ton und schneidet ihn über die eigene PID mit.
-//! `cargo run -p saite-levels --example eigenes_signal`
+//! `cargo run -p lite-levels --example eigenes_signal`
 
 use std::error::Error;
 use std::f32::consts::{SQRT_2, TAU};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saite_levels::Meter;
+use lite_levels::Meter;
 use wasapi::{DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat};
 
 const RATE: usize = 48_000;

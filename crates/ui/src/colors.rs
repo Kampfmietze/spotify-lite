@@ -6,7 +6,7 @@ use crate::{
 use egui::{
     Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use saite_core::{Action, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
+use lite_core::{Action, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
 
 const PAD: f32 = 16.0;
 

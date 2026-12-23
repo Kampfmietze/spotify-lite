@@ -148,7 +148,7 @@ pub enum Action {
     Next,
     Prev,
     Seek(u64),
-    /// Beim Ziehen an der Soundbar: Saite beruhigen.
+    /// Beim Ziehen an der Soundbar: Linie beruhigen.
     Scrubbing(bool),
     Volume(u8),
     ToggleMute,

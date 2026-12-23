@@ -4,12 +4,12 @@ use crate::{
     widgets::{self, Icon, square},
 };
 use egui::{Id, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
-use saite_core::{Action, Load, LyricLine, Lyrics, Uri, style, style::Type, text};
+use lite_core::{Action, Load, LyricLine, Lyrics, Uri, style, style::Type, text};
 
 /// Rollzustand der mitlaufenden Lyrics.
 #[derive(Default)]
 pub struct LyricsView {
-    track: Option<saite_core::Id>,
+    track: Option<lite_core::Id>,
     big: bool,
     y: f32,
     v: f32,

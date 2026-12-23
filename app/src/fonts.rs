@@ -1,6 +1,6 @@
 //! Schriften direkt aus Windows. Als Datei eingeblendet (mmap) zählen sie nicht zum privaten Speicher.
 use egui::{Context, FontData, FontDefinitions, FontFamily};
-use saite_ui::widgets::{FONT_ICON, FONT_ICON_FILL, FONT_STRONG};
+use lite_ui::widgets::{FONT_ICON, FONT_ICON_FILL, FONT_STRONG};
 use std::{fs::File, sync::Arc};
 
 fn map(file: &str) -> Option<&'static [u8]> {
@@ -51,7 +51,7 @@ pub fn install(ctx: &Context, wide: bool) {
     ctx.set_fonts(d);
 }
 fn egui_phosphor_font(fill: bool) -> &'static [u8] {
-    saite_ui::icon_font(fill)
+    lite_ui::icon_font(fill)
 }
 /// Braucht dieser Text die großen Ersatzschriften?
 pub fn needs_wide(s: &str) -> bool {

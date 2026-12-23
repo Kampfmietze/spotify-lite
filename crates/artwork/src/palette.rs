@@ -1,5 +1,5 @@
 //! Farben aus dem Cover: auf 64 × 64 verkleinern, k-Means in OKLab, dann in die Grenzen aus STYLE.md bringen.
-use saite_core::{
+use lite_core::{
     Oklab, Palette,
     color::{C_BASE_MAX, C_MAX, INK, L_ACCENT, L_BASE},
 };

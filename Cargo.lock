@@ -1996,6 +1996,86 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "lite-api"
+version = "0.1.0"
+dependencies = [
+ "keyring",
+ "lite-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "lite-artwork"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "lite-core",
+ "reqwest",
+ "tokio",
+]
+
+[[package]]
+name = "lite-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lite-engine"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "lite-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "lite-glass"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui_glow",
+ "lite-core",
+]
+
+[[package]]
+name = "lite-levels"
+version = "0.1.0"
+dependencies = [
+ "lite-core",
+ "wasapi",
+]
+
+[[package]]
+name = "lite-lyrics"
+version = "0.1.0"
+dependencies = [
+ "lite-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "lite-ui"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "egui-phosphor",
+ "lite-core",
+]
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3043,112 +3123,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
-name = "saite"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "egui",
- "egui_glow",
- "image",
- "memmap2",
- "raw-window-handle",
- "reqwest",
- "saite-api",
- "saite-artwork",
- "saite-core",
- "saite-engine",
- "saite-glass",
- "saite-levels",
- "saite-lyrics",
- "saite-ui",
- "souvlaki",
- "tokio",
- "window-vibrancy",
- "windows-sys 0.61.2",
- "winresource",
-]
-
-[[package]]
-name = "saite-api"
-version = "0.1.0"
-dependencies = [
- "keyring",
- "reqwest",
- "saite-core",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "saite-artwork"
-version = "0.1.0"
-dependencies = [
- "image",
- "reqwest",
- "saite-core",
- "tokio",
-]
-
-[[package]]
-name = "saite-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "saite-engine"
-version = "0.1.0"
-dependencies = [
- "futures-util",
- "saite-core",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "saite-glass"
-version = "0.1.0"
-dependencies = [
- "egui",
- "egui_glow",
- "saite-core",
-]
-
-[[package]]
-name = "saite-levels"
-version = "0.1.0"
-dependencies = [
- "saite-core",
- "wasapi",
-]
-
-[[package]]
-name = "saite-lyrics"
-version = "0.1.0"
-dependencies = [
- "reqwest",
- "saite-core",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "saite-ui"
-version = "0.1.0"
-dependencies = [
- "egui",
- "egui-phosphor",
- "saite-core",
-]
-
-[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3485,6 +3459,32 @@ dependencies = [
  "objc",
  "thiserror 2.0.24",
  "windows",
+]
+
+[[package]]
+name = "spotify-lite"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "egui_glow",
+ "image",
+ "lite-api",
+ "lite-artwork",
+ "lite-core",
+ "lite-engine",
+ "lite-glass",
+ "lite-levels",
+ "lite-lyrics",
+ "lite-ui",
+ "memmap2",
+ "raw-window-handle",
+ "reqwest",
+ "souvlaki",
+ "tokio",
+ "window-vibrancy",
+ "windows-sys 0.61.2",
+ "winresource",
 ]
 
 [[package]]

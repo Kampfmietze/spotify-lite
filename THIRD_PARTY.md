@@ -1,6 +1,6 @@
 # Fremder Code und Lizenzen
 
-Saite ist ein privates Projekt und wird nicht weitergegeben. `soloist.exe` gehört Spotify, liegt nicht bei und wird bei der Einrichtung direkt von Spotify geladen.
+Spotify Lite ist ein privates Projekt und wird nicht weitergegeben. `soloist.exe` gehört Spotify, liegt nicht bei und wird bei der Einrichtung direkt von Spotify geladen.
 
 ## Spotifast (MIT)
 
@@ -41,7 +41,7 @@ SOFTWARE.
 - **Segoe UI Variable** und Ersatzschriften kommen aus dem installierten Windows und liegen nicht bei
 - **LRCLIB** liefert die Lyrics zur Laufzeit, <https://lrclib.net>
 - Cover und Metadaten kommen zur Laufzeit von Spotify
-- Logo, Demo-Cover und Demo-Texte sind für Saite entstanden (`tools/logo.py`, `app/src/demo.rs`)
+- Demo-Cover und Demo-Texte sind für Spotify Lite entstanden (`app/src/demo.rs`)
 
 ## Rust-Pakete
 

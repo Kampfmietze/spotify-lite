@@ -10,7 +10,7 @@ mod version;
 pub use process::save_key;
 pub use version::build_date;
 
-use saite_core::{EngineCmd, Sink};
+use lite_core::{EngineCmd, Sink};
 use std::{path::PathBuf, sync::mpsc as std_mpsc, time::Duration};
 use tokio::{
     runtime::Handle,

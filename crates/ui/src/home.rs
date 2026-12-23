@@ -5,7 +5,7 @@ use crate::{
     widgets::{self, Icon, square},
 };
 use egui::{Id, Rect, Ui, Vec2, pos2, vec2};
-use saite_core::{Action, Context, Kind, Load, Uri, style, text};
+use lite_core::{Action, Context, Kind, Load, Uri, style, text};
 
 const SECTION: f32 = 26.0 + style::S12;
 
@@ -67,7 +67,7 @@ pub fn section(ui: &mut Ui, a: widgets::Area, at: egui::Pos2, s: &str) {
     }
 }
 
-pub fn artist(ui: &mut Ui, pane: Rect, id: saite_core::Id, cx: &mut Cx<'_>) {
+pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
     let store = cx.store;
     let uri = Uri::new(Kind::Artist, id);
     let p = match store.artists.get(&id) {

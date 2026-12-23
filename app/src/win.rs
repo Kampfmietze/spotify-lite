@@ -1,28 +1,51 @@
 //! Kleine Windows-Aufrufe: eine Instanz, Animationseffekte, Sichtbarkeit.
 use windows_sys::Win32::{
-    Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
+    Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
     System::{
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
-        Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes},
+        Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
     },
+    UI::Shell::SetCurrentProcessExplicitAppUserModelID,
     UI::WindowsAndMessaging::{
-        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, SPI_GETCLIENTAREAANIMATION, SW_RESTORE,
-        SetForegroundWindow, ShowWindow, SystemParametersInfoW, WindowFromPoint,
+        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, MB_ICONINFORMATION, MB_OK, MessageBoxW,
+        SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SetForegroundWindow, ShowWindow, SystemParametersInfoW,
+        WindowFromPoint,
     },
 };
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
-/// `false`: Saite läuft schon und wurde nach vorn geholt.
+/// Dieselbe Kennung trägt die Verknüpfung im Startmenü. Daraus nimmt Windows Name und Symbol für Taskleiste und
+/// Medienanzeige.
+const APP_ID: &str = "SpotifyLite.Player";
+
+pub fn set_app_id() {
+    // SAFETY: nullterminierter Puffer, der den Aufruf überlebt
+    unsafe { SetCurrentProcessExplicitAppUserModelID(wide(APP_ID).as_ptr()) };
+}
+/// Läuft gerade ein Programm, das diesen Mutex hält?
+pub fn mutex_exists(name: &str) -> bool {
+    // SAFETY: nullterminierter Name; das Handle wird sofort wieder geschlossen
+    unsafe {
+        let h = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, wide(name).as_ptr());
+        !h.is_null() && CloseHandle(h) != 0
+    }
+}
+/// Ein Hinweis, bevor es ein eigenes Fenster gibt.
+pub fn tell(title: &str, text: &str) {
+    // SAFETY: zwei nullterminierte Puffer, die den Aufruf überleben
+    unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(title).as_ptr(), MB_OK | MB_ICONINFORMATION) };
+}
+/// `false`: Spotify Lite läuft schon und wurde nach vorn geholt.
 pub fn first_instance(title: &str) -> bool {
     // SAFETY: Alle Zeiger zeigen auf nullterminierte Puffer, die den Aufruf überleben. Der Mutex bleibt absichtlich offen.
     unsafe {
-        CreateMutexW(std::ptr::null(), 0, wide("Local\\Saite-eine-Instanz").as_ptr());
+        CreateMutexW(std::ptr::null(), 0, wide("Local\\Spotify-Lite-eine-Instanz").as_ptr());
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return true;
         }
-        // Mit Fensterklasse suchen, sonst träfe es auch einen Explorer-Ordner namens „saite“.
+        // Mit Fensterklasse suchen, sonst träfe es auch einen Explorer-Ordner gleichen Namens.
         let w = FindWindowW(wide("Window Class").as_ptr(), wide(title).as_ptr());
         if !w.is_null() {
             if IsIconic(w) != 0 {

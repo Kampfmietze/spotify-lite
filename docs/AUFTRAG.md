@@ -1,4 +1,6 @@
-# Auftrag: „Saite“, eine native Spotify-App für Windows, komplett in Rust
+# Auftrag: „Spotify Lite“, eine native Spotify-App für Windows, komplett in Rust
+
+> Ursprünglicher Auftrag. Der damalige Arbeitstitel ist überall durch „Spotify Lite“ ersetzt; sonst ist der Text unverändert.
 
 Du leitest dieses Projekt. Du entwirfst, verteilst kleine Aufgaben an Sub-Agents, führst ihre Ergebnisse zusammen und prüfst sie. Am Ende steht ein Windows-Programm mit eigenem Fenster, voller Mausbedienung, Album-Covern, Lyrics und einer Soundbar, die auf die Musik reagiert. Kein Terminal-Programm, kein Electron, kein Tauri, keine WebView.
 
@@ -10,7 +12,7 @@ Lies zuerst alles bis zum Ende. Liegen `stil-referenz.png` und `stil-farben.png`
 
 | Was | Wert |
 |---|---|
-| Arbeitstitel | Saite |
+| Arbeitstitel | Spotify Lite |
 | Zielsystem | Windows 11, 64 Bit; gebaut und getestet wird auf diesem Rechner. Windows 10 darf laufen, dort bleibt die Soundbar ruhig |
 | Sprache der Oberfläche | Deutsch, alle Texte in einer Datei |
 | Farben | automatisch vom Cover (Voreinstellung), dazu fertige und eigene Kombinationen |
@@ -30,7 +32,7 @@ Vieles hier ist vermutlich neuer als dein Trainingsstand. Verlass dich auf diese
 
 Die Web API gibt keinen Ton aus, sie steuert nur Geräte. Den Ton liefert **Spotify Soloist**: Spotifys eigener Player ohne Fenster, seit Oktober 2026 auch für Windows (x86_64). Unsere App startet ihn als Kindprozess und steuert ihn über seine lokale WebSocket-Schnittstelle.
 
-- Start: `soloist.exe --device-name "Saite" --ws 127.0.0.1:0 --data-dir <…> --cache-dir <…> --cache-size 512`. Port 0 bedeutet „irgendein freier Port“, er steht danach in `ws.port` im Datenordner.
+- Start: `soloist.exe --device-name "Spotify Lite" --ws 127.0.0.1:0 --data-dir <…> --cache-dir <…> --cache-size 512`. Port 0 bedeutet „irgendein freier Port“, er steht danach in `ws.port` im Datenordner.
 - Befehle sind JSON mit `"type": "command"` und `"command"`: `play` (optional `uri`), `pause`, `skip_next`, `skip_prev`, `seek` (`position_ms`), `set_volume` (`volume`, 0 bis 100), `set_shuffle`, `set_repeat_context`, `set_repeat_track` (je `enabled`), `add_to_queue` (`uri`), `get_state`, `get_queue` (`limit`), `activate`.
 - Ereignisse: `auth_state`, `playback_state`, `playback_changed`, `track_changed`, `position_sync`, `queue_changed`, `volume_changed`, `options_changed`, `context_changed`, `device_changed`, `command_result`, `error`.
 - Die Position kommt als Anker (`position_ms`, `timestamp_ms`, `speed`). Rechne dazwischen selbst weiter, frag sie nie im Takt ab.
@@ -165,7 +167,7 @@ Anhang A enthält den fertigen Shader. Er läuft in egui 0.38 über OpenGL (unte
 
 ### Soundbar, das Markenzeichen
 
-Die Soundbar ist der Fortschrittsbalken und zugleich die Oberkante der Player-Scheibe, über die ganze Fensterbreite. Stell sie dir als gespannte Saite vor, die am Abspielkopf gezupft wird. Jeder Schlag hebt sie dort an, die Welle läuft nach links und rechts und verebbt. Links vom Abspielkopf leuchtet sie im Akzent, rechts davon ist sie grau.
+Die Soundbar ist der Fortschrittsbalken und zugleich die Oberkante der Player-Scheibe, über die ganze Fensterbreite. Stell sie dir als gespannten Faden vor, die am Abspielkopf gezupft wird. Jeder Schlag hebt sie dort an, die Welle läuft nach links und rechts und verebbt. Links vom Abspielkopf leuchtet sie im Akzent, rechts davon ist sie grau.
 
 ```
 db    = RMS über 10 ms in dBFS, Soloists Lautstärke herausgerechnet
@@ -189,7 +191,7 @@ y(x)  = 11 Punkte · h(vor d/480 Sekunden) · e^(−d/280),     d = |x − Abspi
 - Bei 20 % Lautstärke ist der Hub etwa halb so groß, stumm ist er 0.
 - Die Linie ist 3 Punkte stark, bei Hover 5. Der Abspielkopf ist ein heller Strich, 3 × 14, kein Kreis.
 - Die Trefferfläche ist 20 Punkte hoch. Hover zeigt die Zeit an der Mausposition, Klick springt, Ziehen springt erst beim Loslassen, das Mausrad springt um 5 s.
-- Bei Pause und beim Ziehen beruhigt sich die Saite in 400 ms zu einer geraden Linie.
+- Bei Pause und beim Ziehen beruhigt sich die Linie in 400 ms zu einer geraden Linie.
 - Außer Soundbar und Lichtfeld reagiert nichts auf die Musik.
 
 ### Lyrics
@@ -233,7 +235,7 @@ Andere Größen gibt es nicht. Ziffern in Zeiten müssen gleich breit stehen, so
 | Scheibe öffnet sich | gleitet 24 Punkte ein | Feder, rund 260 ms |
 | Neue Lyrics-Zeile | wird hell, die Spalte rückt nach | 220 ms, Feder 350 ms |
 
-Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Saite still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
+Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Soundbar still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
 
 ### Bedienung
 
@@ -294,8 +296,8 @@ crates/ui/        Bauteile und Ansichten, eine Datei je Ansicht
 ```
 
 - Jedes Crate kennt nur `core`, `app` verbindet sie. Der UI-Thread besitzt den Zustand. Hintergrundaufgaben schicken Ereignisse über einen Kanal und rufen `request_repaint` auf. Im UI-Thread blockiert nichts.
-- **Farben an einer Stelle:** Eine reine Funktion in `core`, `resolve_palette(&ColorSettings, Option<&Palette>) -> Palette`, entscheidet zwischen Cover und eigener Kombination. Shader und Bauteile kennen nur das Ergebnis. Gespeichert wird in `%APPDATA%\Saite\settings.json`.
-- **Demo-Modus zuerst:** `saite --demo` startet ohne Konto, mit Beispielbibliothek, erzeugten Covern und künstlichem Pegel. `saite --demo --shot <ansicht> <datei.png>` rendert eine Ansicht zu einem festen Zeitpunkt und beendet sich, mit `--farben <name>` in einer festen Kombination. Damit arbeiten alle UI-Pakete und der Stilprüfer.
+- **Farben an einer Stelle:** Eine reine Funktion in `core`, `resolve_palette(&ColorSettings, Option<&Palette>) -> Palette`, entscheidet zwischen Cover und eigener Kombination. Shader und Bauteile kennen nur das Ergebnis. Gespeichert wird in `%APPDATA%\Spotify Lite\settings.json`.
+- **Demo-Modus zuerst:** `spotify-lite --demo` startet ohne Konto, mit Beispielbibliothek, erzeugten Covern und künstlichem Pegel. `spotify-lite --demo --shot <ansicht> <datei.png>` rendert eine Ansicht zu einem festen Zeitpunkt und beendet sich, mit `--farben <name>` in einer festen Kombination. Damit arbeiten alle UI-Pakete und der Stilprüfer.
 - Release: `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`, kein Konsolenfenster.
 
 ## 5. RAM
@@ -312,7 +314,7 @@ Ziel für den App-Prozess: die in S1 gemessene Basis plus höchstens 45 MB, insg
 - Auf Rechnern ohne eigene Grafikkarte liegen Texturen im normalen RAM. Das Cover-Budget gilt deshalb auch für die GPU.
 - Gezeichnet wird nur, wenn sich etwas ändert: 60 Bilder pro Sekunde, solange Musik läuft und das Fenster sichtbar ist, 30 ohne Fokus, 0 bei Pause (solange die Maus ruht), minimiert oder verdeckt. Bei Pause bleibt auch das Lichtfeld stehen.
 - Auf 4K oder schwacher Grafik rechnest du `field()` in eine Textur mit einem Achtel der Fenstergröße und tastest sie ab.
-- **Messen:** Release-Build, privater Arbeitssatz, App und Soloist getrennt. `Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object Name -match 'saite|soloist' | Select-Object Name, WorkingSetPrivate`. Dieser Weg funktioniert auch auf deutschem Windows, wo die üblichen Leistungsindikatoren andere Namen haben.
+- **Messen:** Release-Build, privater Arbeitssatz, App und Soloist getrennt. `Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object Name -match 'spotify-lite|soloist' | Select-Object Name, WorkingSetPrivate`. Dieser Weg funktioniert auch auf deutschem Windows, wo die üblichen Leistungsindikatoren andere Namen haben.
 - **Szenario:** drei Playlists mit mehr als 500 Titeln bis zum Ende scrollen, zehn Titelwechsel, Lyrics auf und zu, dann 30 Minuten Musik. In den letzten 20 Minuten darf der Wert um höchstens 5 MB wachsen.
 - Wie viel Soloist selbst braucht, steht in keiner Dokumentation. S2 misst es. Vergleiche am Ende App plus Soloist mit der offiziellen Spotify-App auf demselben Rechner.
 

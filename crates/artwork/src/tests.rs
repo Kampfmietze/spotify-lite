@@ -88,7 +88,7 @@ impl Dir {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
-        Self(std::env::temp_dir().join(format!("saite-artwork-{}-{n}", std::process::id())))
+        Self(std::env::temp_dir().join(format!("lite-artwork-{}-{n}", std::process::id())))
     }
 }
 impl Drop for Dir {
@@ -235,8 +235,8 @@ fn platte_bleibt_begrenzt_und_laesst_fremdes_liegen() {
     assert!(other.exists());
 }
 
-/// Messung von Hand: `cargo test --release -p saite-artwork -- --ignored --nocapture`.
-/// Mit `SAITE_COVER=<url>` zusätzlich gegen ein echtes Cover.
+/// Messung von Hand: `cargo test --release -p lite-artwork -- --ignored --nocapture`.
+/// Mit `LITE_COVER=<url>` zusätzlich gegen ein echtes Cover.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "Messung"]
 async fn dauer() {
@@ -253,7 +253,7 @@ async fn dauer() {
     time("palette", &|| {
         crate::palette(raw.as_raw(), 640, 640);
     });
-    if let Ok(url) = std::env::var("SAITE_COVER") {
+    if let Ok(url) = std::env::var("LITE_COVER") {
         let dir = Dir::new();
         let (a, _) = artwork(&dir, SECOND);
         let start = Instant::now();

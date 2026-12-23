@@ -3,7 +3,7 @@
 //! Ablauf je Bild: `set_target` bei neuer Farbe, dann `paint` vor allen Bauteilen.
 use egui::{Pos2, Rect};
 use egui_glow::glow::{self, HasContext as _};
-use saite_core::{Palette, style};
+use lite_core::{Palette, style};
 use std::sync::Arc;
 
 const VERT: &str = "#version 330 core\nvoid main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.0-1.0,0.0,1.0);}";

@@ -1,10 +1,10 @@
 [package]
-name = "saite-engine"
+name = "lite-engine"
 version.workspace = true
 edition.workspace = true
 
 [dependencies]
-saite-core.workspace = true
+lite-core.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 futures-util.workspace = true

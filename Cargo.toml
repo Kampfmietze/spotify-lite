@@ -8,14 +8,14 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
-saite-core = { path = "crates/core" }
-saite-engine = { path = "crates/engine" }
-saite-api = { path = "crates/api" }
-saite-levels = { path = "crates/levels" }
-saite-lyrics = { path = "crates/lyrics" }
-saite-artwork = { path = "crates/artwork" }
-saite-glass = { path = "crates/glass" }
-saite-ui = { path = "crates/ui" }
+lite-core = { path = "crates/core" }
+lite-engine = { path = "crates/engine" }
+lite-api = { path = "crates/api" }
+lite-levels = { path = "crates/levels" }
+lite-lyrics = { path = "crates/lyrics" }
+lite-artwork = { path = "crates/artwork" }
+lite-glass = { path = "crates/glass" }
+lite-ui = { path = "crates/ui" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 eframe = { version = "0.38", default-features = false, features = ["glow", "accesskit", "clipboard", "links"] }

@@ -2,7 +2,7 @@
 import json, subprocess, collections
 m = json.loads(subprocess.run(["cargo", "metadata", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"], capture_output=True, check=True).stdout)
 deps = {n["id"]: [d["pkg"] for d in n["deps"] if any(k["kind"] != "dev" for k in d["dep_kinds"])] for n in m["resolve"]["nodes"]}
-seen, todo = set(), [p["id"] for p in m["packages"] if p["name"] == "saite"]
+seen, todo = set(), [p["id"] for p in m["packages"] if p["name"] == "spotify-lite"]
 while todo:
     i = todo.pop()
     if i not in seen:

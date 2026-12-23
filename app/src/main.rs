@@ -1,4 +1,4 @@
-//! Saite: Fenster, Zusammenbau, Bildtakt.
+//! Spotify Lite: Fenster, Zusammenbau, Bildtakt.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod backend;
 mod demo;
@@ -8,16 +8,17 @@ mod logic;
 mod shot;
 mod szenario;
 mod textures;
+mod umzug;
 mod win;
 
 use backend::Backend;
 use egui::ViewportBuilder;
+use lite_core::*;
+use lite_glass::{Change, Glass, Scene};
+use lite_levels::Wave;
+use lite_ui::{Cx, View};
 use logic::Logic;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use saite_core::*;
-use saite_glass::{Change, Glass, Scene};
-use saite_levels::Wave;
-use saite_ui::{Cx, View};
 use std::{
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -44,6 +45,7 @@ struct App {
     covered: bool,
     shot: Option<shot::Shot>,
     scenario: Option<szenario::Scenario>,
+    cleanup: umzug::Cleanup,
     out: Vec<Action>,
 }
 
@@ -58,6 +60,9 @@ impl App {
         // Strg+Plus würde das Fenster rechnerisch unter die Mindestgröße schieben.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut settings = if args.demo { Settings::default() } else { Settings::load() };
+        if !args.demo {
+            umzug::take_over_sign_in(settings.client_id.as_deref());
+        }
         args.apply(&mut settings);
         let acrylic = args.shot.is_none() && window_vibrancy::apply_acrylic(cc, None).is_ok();
         let (tx, events) = mpsc::channel();
@@ -70,7 +75,7 @@ impl App {
         let backend = if args.demo { None } else { Some(Backend::start(&settings, sink, hwnd)?) };
         let art = backend.as_ref().map(|b| {
             let ctx = cc.egui_ctx.clone();
-            saite_artwork::Artwork::start(
+            lite_artwork::Artwork::start(
                 b.handle(),
                 b.client.clone(),
                 settings::local_dir().join("cache"),
@@ -105,6 +110,7 @@ impl App {
             covered: false,
             shot,
             scenario: args.scenario.filter(|_| args.demo).map(szenario::Scenario::new),
+            cleanup: umzug::Cleanup::new(),
             out: Vec::new(),
         })
     }
@@ -175,7 +181,7 @@ impl App {
             self.covered = self.hwnd != 0 && self.shot.is_none() && self.scenario.is_none() && win::covered(self.hwnd);
             self.logic.store.animate = self.shot.is_some() || win::animations_on();
         }
-        // Nach dem Stopp schwingt die Saite noch 400 ms aus.
+        // Nach dem Stopp schwingt die Linie noch 400 ms aus.
         let settling = now.duration_since(self.still_since) < Duration::from_millis(600);
         let secs: Option<f32> = if self.covered {
             // Selten nachsehen, ob das Fenster wieder frei liegt.
@@ -213,6 +219,9 @@ impl eframe::App for App {
     /// Läuft vor jedem Bild und auch, wenn das Fenster minimiert ist: Medientasten und Soloist brauchen kein Bild.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         while let Ok(e) = self.events.try_recv() {
+            if !self.logic.store.demo {
+                self.cleanup.event(&e, self.logic.store.settings.client_id.as_deref());
+            }
             self.logic.event(e);
         }
         // In der Demo gibt es niemanden, der den nächsten Titel startet.
@@ -255,7 +264,7 @@ impl eframe::App for App {
 
         let window = ctx.content_rect();
         let store = &self.logic.store;
-        let l = saite_ui::layout(&ctx, window, store);
+        let l = lite_ui::layout(&ctx, window, store);
         let glass_mid = if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS };
         let mouse = ctx.pointer_hover_pos().filter(|_| focused || self.shot.is_some());
         let scene = Scene {
@@ -263,7 +272,7 @@ impl eframe::App for App {
             panes: [(l.library, style::GLASS), (l.content, glass_mid), (l.side, style::GLASS)],
             player: l.player,
             origin: l.cover.center(),
-            position: saite_ui::bar_position(store, &self.view),
+            position: lite_ui::bar_position(store, &self.view),
             hist: store.hist,
             loudness: store.loudness,
             bar_hover: self.view.bar_hover,
@@ -273,10 +282,10 @@ impl eframe::App for App {
         };
         self.glass.paint(ui.painter(), &scene, dt);
 
-        let accent = saite_ui::widgets::rgb(store.palette.accent);
+        let accent = lite_ui::widgets::rgb(store.palette.accent);
         let mut cx = Cx { store, view: &mut self.view, covers: &mut self.textures, out: &mut self.out, accent };
-        saite_ui::show(ui, &l, &mut cx);
-        for f in saite_ui::widgets::take_fades(&ctx) {
+        lite_ui::show(ui, &l, &mut cx);
+        for f in lite_ui::widgets::take_fades(&ctx) {
             f.set(self.glass.fade(f.rect, f.bottom));
         }
         for a in std::mem::take(&mut self.out) {
@@ -316,8 +325,15 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let args = shot::Args::parse();
     let title = text::APP;
-    if !args.demo && !win::first_instance(title) {
-        return Ok(());
+    win::set_app_id();
+    if !args.demo {
+        if !win::first_instance(title) {
+            return Ok(());
+        }
+        if let Err(e) = umzug::take_over() {
+            win::tell(title, &e);
+            return Ok(());
+        }
     }
     let size = args.size.unwrap_or(style::WINDOW);
     let mut vp = ViewportBuilder::default()
@@ -347,7 +363,7 @@ fn main() -> eframe::Result {
 }
 /// 64 × 64 genügt für Titelleiste und Alt+Tab; die Taskleiste nimmt das Symbol aus der exe.
 fn icon() -> Option<egui::IconData> {
-    let img = image::load_from_memory(include_bytes!("../assets/saite-64.png")).ok()?.into_rgba8();
+    let img = image::load_from_memory(include_bytes!("../assets/logo-64.png")).ok()?.into_rgba8();
     let (width, height) = img.dimensions();
     Some(egui::IconData { rgba: img.into_raw(), width, height })
 }

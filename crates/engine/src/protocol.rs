@@ -2,7 +2,7 @@
 //!
 //! Gelesen wird über `Value` statt über feste Typen: Fehlt ein Feld oder hat es einen anderen Typ,
 //! geht nur dieses Feld verloren und nicht das ganze Ereignis.
-use saite_core::{
+use lite_core::{
     AlbumRef, Anchor, ArtistRef, Context, Cover, Covers, EngineCmd, EngineEvent, Id, Kind, PlayStatus, Playback,
     Repeat, Track, Uri,
 };

@@ -5,13 +5,13 @@ mod lrc;
 
 pub use lrc::{active_line, parse_lrc};
 
+use lite_core::{Fault, Lyrics, Track};
 use reqwest::{Client, StatusCode, Url};
-use saite_core::{Fault, Lyrics, Track};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{path::Path, time::Duration};
 
 const BASE: &str = "https://lrclib.net";
-const AGENT: &str = "Saite/0.1.0";
+const AGENT: &str = "Spotify-Lite/0.1.0";
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// Größte Abweichung der Titellänge bei Suchtreffern, in Sekunden.
 const TOLERANCE: f64 = 2.0;
@@ -23,11 +23,11 @@ pub async fn fetch(client: &Client, cache_dir: &Path, track: &Track) -> Result<L
 }
 
 async fn fetch_from(base: &str, client: &Client, cache_dir: &Path, track: &Track) -> Result<Lyrics, Fault> {
-    if let Some(hit) = cache::read(cache_dir, track.id, saite_core::now_ms()).await {
+    if let Some(hit) = cache::read(cache_dir, track.id, lite_core::now_ms()).await {
         return Ok(hit);
     }
     let lyrics = load(base, client, track).await.map_err(|_| Fault::LyricsOffline)?;
-    cache::write(cache_dir, track.id, &lyrics, saite_core::now_ms()).await;
+    cache::write(cache_dir, track.id, &lyrics, lite_core::now_ms()).await;
     Ok(lyrics)
 }
 

@@ -6,11 +6,11 @@ use crate::{
         Album, AlbumRow, Artist, Devices, Followed, Found, FullAlbum, Page, Playlist, PlaylistRow, SongTrack, TrackRow,
     },
 };
-use reqwest::Method;
-use saite_core::{
+use lite_core::{
     ApiCmd, ApiEvent, ArtistPage, Context, Device, Fault, Home, Id, Item, Kind, Library, SearchResults, Track,
     TrackPage, Uri, text,
 };
+use reqwest::Method;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
@@ -345,7 +345,7 @@ impl Job {
                 }
             };
             if offset > 0 {
-                let album = saite_core::AlbumRef { id, name: page.name.clone(), covers: page.covers.clone() };
+                let album = lite_core::AlbumRef { id, name: page.name.clone(), covers: page.covers.clone() };
                 let rest = self.album_rows(id, offset).await?;
                 page.total = rest.total;
                 page.tracks = self.album_songs(rest, &share.share(album));
@@ -385,7 +385,7 @@ impl Job {
         let path = format!("/albums/{id}/tracks");
         self.json(Req::get(Area::Catalog, path).query("limit", 50).query("offset", offset)).await
     }
-    fn album_songs(&self, rows: Page<SongTrack>, album: &Arc<saite_core::AlbumRef>) -> Vec<Arc<Track>> {
+    fn album_songs(&self, rows: Page<SongTrack>, album: &Arc<lite_core::AlbumRef>) -> Vec<Arc<Track>> {
         let share = &self.inner.albums;
         rows.items.into_iter().flatten().filter_map(|t| t.into_track(Some(album), share)).collect()
     }

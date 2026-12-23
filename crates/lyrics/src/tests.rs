@@ -1,6 +1,6 @@
 //! HTTP gegen einen kleinen lokalen Server. Alle Textzeilen sind erfunden.
 use super::*;
-use saite_core::{AlbumRef, ArtistRef, Covers, Id};
+use lite_core::{AlbumRef, ArtistRef, Covers, Id};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, atomic::AtomicU32, atomic::Ordering},
@@ -51,7 +51,7 @@ impl Dir {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
         let n = N.fetch_add(1, Ordering::Relaxed);
-        Self(std::env::temp_dir().join(format!("saite-lyrics-{}-{n}", std::process::id())))
+        Self(std::env::temp_dir().join(format!("lite-lyrics-{}-{n}", std::process::id())))
     }
 }
 impl Drop for Dir {
@@ -73,7 +73,7 @@ fn track() -> Track {
     }
 }
 fn synced(text: &str) -> Lyrics {
-    Lyrics::Synced(vec![saite_core::LyricLine { at_ms: 1000, text: text.into() }])
+    Lyrics::Synced(vec![lite_core::LyricLine { at_ms: 1000, text: text.into() }])
 }
 
 #[tokio::test]
@@ -91,7 +91,7 @@ async fn direkter_treffer_kommt_danach_von_der_platte() {
     assert!(head.starts_with(
         "GET /api/get?track_name=Blech+%26+Rost%3F&artist_name=Die+Schrauben&album_name=Werkstatt&duration=180 "
     ));
-    assert!(head.to_lowercase().contains("user-agent: saite/0.1.0\r\n"));
+    assert!(head.to_lowercase().contains("user-agent: spotify-lite/0.1.0\r\n"));
 }
 
 #[tokio::test]
@@ -124,7 +124,7 @@ async fn nicht_gefunden_gilt_sieben_tage() {
         assert_eq!(fetch_from(&server.base, &client, &dir.0, &t).await, Ok(Lyrics::Missing));
     }
     assert_eq!(server.count(), 2);
-    let now = saite_core::now_ms();
+    let now = lite_core::now_ms();
     cache::write(&dir.0, t.id, &Lyrics::Missing, now - cache::MISSING_MS - 1).await;
     assert_eq!(cache::read(&dir.0, t.id, now).await, None);
     assert_eq!(fetch_from(&server.base, &client, &dir.0, &t).await, Ok(Lyrics::Missing));
@@ -173,7 +173,7 @@ fn bevorzugung_je_eintrag() {
     assert_eq!(make(false, None, Some("  ")).into_lyrics(), Lyrics::Missing);
 }
 
-/// Echte Anfragen, nur von Hand: `cargo test -p saite-lyrics -- --ignored --nocapture`.
+/// Echte Anfragen, nur von Hand: `cargo test -p lite-lyrics -- --ignored --nocapture`.
 /// Gibt nur Art und Zeilenzahl aus, nie den Text.
 #[tokio::test]
 #[ignore = "braucht Netz"]
