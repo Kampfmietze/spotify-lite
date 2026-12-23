@@ -1,7 +1,8 @@
 """Heftet Spotify Lite an die Taskleiste: öffnet per UI-Automation das Kontextmenü ihres Taskleistensymbols
 und löst dort „An Taskleiste anheften“ aus. Mit --loesen <Name> stattdessen einen alten Eintrag lösen. Bewegt weder Maus noch Tastatur. Braucht: pip install comtypes
 Blendet sich die Taskleiste automatisch aus, wird das für die Dauer des Vorgangs abgeschaltet und danach wiederhergestellt.
-Aufruf: python -u tools/anheften.py [--nur-zeigen] [--loesen <Name>]"""
+Aufruf: python -u tools/anheften.py [--nur-zeigen] [--loesen <Name>] [--bild <Datei.png>]
+--bild nimmt danach nur den Streifen der Taskleiste auf. Braucht dafür: pip install pillow"""
 import atexit, ctypes, os, subprocess, sys, time
 from ctypes import wintypes as wt
 import comtypes, comtypes.client
@@ -30,8 +31,6 @@ root = uia.GetRootElement()
 def found(parent, scope, cond):
     a = parent.FindAll(scope, cond)
     return [a.GetElement(i) for i in range(a.Length)] if a else []
-tray = root.FindFirst(U.TreeScope_Children, prop(U.UIA_ClassNamePropertyId, "Shell_TrayWnd"))
-
 def button():
     for e in found(tray, U.TreeScope_Descendants, prop(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId)):
         if (e.CurrentName or "").startswith(NAME):
@@ -47,6 +46,9 @@ def wait(f, s=10):
         r = f()
         if r: return r
         time.sleep(0.25)
+def taskbar():
+    e = root.FindFirst(U.TreeScope_Children, prop(U.UIA_ClassNamePropertyId, "Shell_TrayWnd"))
+    return e if e else None
 def pin_item():
     for _, e in menu_items():
         n = e.CurrentName or ""
@@ -57,6 +59,8 @@ old = appbar(GET)
 if old & AUTOHIDE:
     atexit.register(lambda: appbar(SET, old))
     appbar(SET, old & ~AUTOHIDE)
+# Direkt nach einer Änderung an den angehefteten Symbolen ist die Leiste kurz nicht ansprechbar.
+tray = wait(taskbar) or sys.exit("Taskleiste nicht gefunden.")
 if not LOESEN:
     p = subprocess.Popen([EXE, "--demo", "--szenario", "0.2"], stdout=subprocess.DEVNULL)
     atexit.register(p.terminate)
@@ -77,3 +81,9 @@ if LOESEN:
     print("Gelöst:", "ja" if wait(lambda: not da(), 6) else "nein")
 else:
     print("Angeheftet:", wait(da, 6) or "nein")
+if "--bild" in sys.argv:
+    from PIL import ImageGrab
+    time.sleep(1.5)
+    q = tray.CurrentBoundingRectangle
+    ImageGrab.grab((q.left, q.top, q.right, q.bottom), all_screens=True).save(sys.argv[sys.argv.index("--bild") + 1])
+    print("Bild:", q.left, q.top, q.right, q.bottom)

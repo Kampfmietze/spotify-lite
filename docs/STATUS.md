@@ -4,8 +4,8 @@
 
 | Punkt | Stand |
 |---|---|
-| 1 Umbenennung | fertig. Anmeldung, Einstellungen und Zwischenspeicher sind echt umgezogen. Offen: alte Verknüpfung in der Taskleiste austauschen |
-| 2 Icon | in exe, Fenster, Startmenü und Mixer geprüft. Offen: Taskleiste und Alt+Tab ansehen, Screenshot |
+| 1 Umbenennung | fertig. Anmeldung, Einstellungen und Zwischenspeicher sind echt umgezogen, die Verknüpfung in der Taskleiste ist ausgetauscht |
+| 2 Icon | in exe, Fenster, Startmenü, Mixer und Taskleiste geprüft (`shots/taskleiste.png`). Offen: Alt+Tab ansehen |
 | 3 Ruheansicht | gebaut und ohne Fokus gemessen. Offen: Rückkehr mit echtem Fokus und Klick ansehen; RAM, siehe unten |
 | 4 Durchsicht und Feinschliff | fertig, vor echten Fenstern in Weiß, Schwarz und Bunt aufgenommen (`shots/stufen`). Befunde: `FEINSCHLIFF.md` |
 | 5 Jams | Soloist hat keine Befehle dafür, siehe `API_STATUS.md`. Offen: gemeinsamer Test mit der Spotify-App |
