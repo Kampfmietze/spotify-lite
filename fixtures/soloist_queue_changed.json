@@ -1,0 +1,41 @@
+{
+  "type": "queue_changed",
+  "previous": [
+    {
+      "uid": "spotify:track:2JRo0gjbX4GrCqBYdRohoo",
+      "source": "context",
+      "item": { "uri": "spotify:track:2JRo0gjbX4GrCqBYdRohoo", "entity_type": "track", "decorations": {} }
+    }
+  ],
+  "upcoming": [
+    {
+      "uid": "a1",
+      "source": "queue",
+      "item": {
+        "uri": "spotify:track:6rqhFgbbKwnb9MLmUQDhG6",
+        "entity_type": "track",
+        "decorations": {
+          "identity": { "name": "Next Song" },
+          "parent": { "entity": { "uri": "spotify:album:4aawyAB9vmqN3uQ7FjRGTy", "decorations": { "identity": { "name": "Album Name" } } } }
+        }
+      }
+    },
+    {
+      "uid": "a2",
+      "source": "context",
+      "item": {
+        "uri": "spotify:track:2fFlmlePz9hrVMv4LvdQxN",
+        "entity_type": "track",
+        "decorations": {
+          "identity": { "name": "Third Song" },
+          "parent": { "entity": { "uri": "spotify:album:4aawyAB9vmqN3uQ7FjRGTy", "decorations": { "identity": { "name": "Album Name" } } } }
+        }
+      }
+    },
+    {
+      "uid": "a3",
+      "source": "autoplay",
+      "item": { "uri": "spotify:episode:512ojhOuo1ktJprKbVcKyQ", "entity_type": "episode", "decorations": { "identity": { "name": "An Episode" } } }
+    }
+  ]
+}

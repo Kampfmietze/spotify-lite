@@ -1,0 +1,8 @@
+{
+  "type": "context_changed",
+  "context": {
+    "uri": "spotify:user:oliver:collection",
+    "entity_type": "playlist",
+    "decorations": { "identity": { "name": "Liked Songs" } }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "type": "track_changed",
+  "item": {
+    "uri": "spotify:track:6rqhFgbbKwnb9MLmUQDhG6",
+    "entity_type": "track",
+    "decorations": { "identity": { "name": "Next Song" }, "playback": { "duration_ms": 180000 } }
+  }
+}
