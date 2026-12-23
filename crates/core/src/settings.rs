@@ -3,6 +3,37 @@ use crate::color::ColorSettings;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
+/// Durchsicht zum Desktop. Was jede Stufe am Glas ändert, steht in `style::LOOKS`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum SeeThrough {
+    Off,
+    Soft,
+    #[default]
+    Medium,
+    Strong,
+    Max,
+}
+impl SeeThrough {
+    pub const ALL: [Self; 5] = [Self::Off, Self::Soft, Self::Medium, Self::Strong, Self::Max];
+    pub fn look(self) -> crate::style::Look {
+        crate::style::LOOKS[self as usize]
+    }
+}
+/// Früher gab es nur an und aus: „an“ wird die neue Voreinstellung.
+fn see_through<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SeeThrough, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Switch(bool),
+        Level(SeeThrough),
+    }
+    Ok(match Stored::deserialize(d)? {
+        Stored::Switch(true) => SeeThrough::default(),
+        Stored::Switch(false) => SeeThrough::Off,
+        Stored::Level(l) => l,
+    })
+}
+
 /// Stärke des Lichts in der Ruheansicht
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum CalmLight {
@@ -30,7 +61,8 @@ impl Default for CalmSettings {
 #[serde(default)]
 pub struct Settings {
     pub colors: ColorSettings,
-    pub see_through: bool,
+    #[serde(deserialize_with = "see_through")]
+    pub see_through: SeeThrough,
     pub calm: CalmSettings,
     /// Client ID der eigenen Spotify-App. Öffentlich, kein Geheimnis.
     pub client_id: Option<String>,
@@ -41,7 +73,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             colors: ColorSettings::default(),
-            see_through: true,
+            see_through: SeeThrough::default(),
             calm: CalmSettings::default(),
             client_id: None,
             setup_done: false,
@@ -71,5 +103,21 @@ impl Settings {
         let tmp = Self::path().with_extension("tmp");
         fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         fs::rename(tmp, Self::path())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn alte_durchsicht_wird_uebernommen() {
+        let read = |s: &str| serde_json::from_str::<Settings>(s).map(|s| s.see_through).ok();
+        assert_eq!(read(r#"{"see_through":true}"#), Some(SeeThrough::Medium));
+        assert_eq!(read(r#"{"see_through":false}"#), Some(SeeThrough::Off));
+        assert_eq!(read("{}"), Some(SeeThrough::Medium));
+        for l in SeeThrough::ALL {
+            let s = Settings { see_through: l, ..Settings::default() };
+            assert_eq!(serde_json::to_string(&s).ok().as_deref().and_then(read), Some(l));
+        }
     }
 }

@@ -4,19 +4,26 @@ use std::{
     time::Duration,
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
-    Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+    Foundation::{
+        CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+    },
+    Graphics::Dwm::{
+        DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_CLOAKED, DWMWA_SYSTEMBACKDROP_TYPE, DwmGetWindowAttribute,
+        DwmSetWindowAttribute,
+    },
     System::{
         LibraryLoader::GetModuleHandleW,
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
+        Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
         Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
     },
     UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
-    UI::Shell::SetCurrentProcessExplicitAppUserModelID,
+    UI::Shell::{DefSubclassProc, SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass},
     UI::WindowsAndMessaging::{
-        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic, LR_SHARED,
-        LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSMICON, SPI_GETCLIENTAREAANIMATION,
-        SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW, WM_SETICON, WindowFromPoint,
+        DefWindowProcW, FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic,
+        LR_SHARED, LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSMICON,
+        SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW,
+        WM_NCACTIVATE, WM_SETICON, WindowFromPoint,
     },
 };
 
@@ -84,6 +91,64 @@ pub fn animations_on() -> bool {
     // SAFETY: `on` ist der erwartete BOOL-Ausgabepuffer.
     unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
     on != 0
+}
+/// Sind die Transparenzeffekte in Windows eingeschaltet?
+pub fn transparency_on() -> bool {
+    let (mut on, mut len) = (1u32, 4u32);
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    // SAFETY: nullterminierte Namen, `on` fasst genau die vier Byte eines DWORD. Fehlt der Wert, bleibt es bei 1.
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            wide("EnableTransparency").as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut on).cast(),
+            &raw mut len,
+        )
+    };
+    on != 0
+}
+/// Legt den weichgezeichneten Desktop hinter das Fenster (Acryl). `false`: Dieses Windows kann es nicht.
+///
+/// Ohne Fokus macht Windows daraus eine graue Fläche, und gerade dann läuft die Ruheansicht. Deshalb bleibt der
+/// Rahmen für Windows immer aktiv; ob das Fenster wirklich vorn ist, erfährt winit trotzdem.
+pub fn acrylic(hwnd: isize) -> bool {
+    let h = hwnd as HWND;
+    // SAFETY: Das Fenster gehört diesem Thread und `stay_active` lebt so lange wie das Programm.
+    unsafe {
+        if !set_backdrop(h, true) || SetWindowSubclass(h, Some(stay_active), 1, 0) == 0 {
+            return false;
+        }
+        DefWindowProcW(h, WM_NCACTIVATE, 1, -1);
+    }
+    true
+}
+/// Bei „Aus“ muss Windows nichts weichzeichnen.
+pub fn show_acrylic(hwnd: isize, on: bool) {
+    // SAFETY: wie in `acrylic`
+    unsafe { set_backdrop(hwnd as HWND, on) };
+}
+/// # Safety
+/// `h` muss ein Fenster dieses Threads sein.
+unsafe fn set_backdrop(h: HWND, on: bool) -> bool {
+    let kind = if on { DWMSBT_TRANSIENTWINDOW } else { DWMSBT_NONE };
+    // SAFETY: `kind` ist der erwartete Wert mit seiner Größe.
+    unsafe {
+        DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE as u32, (&raw const kind).cast(), size_of_val(&kind) as u32)
+            >= 0
+    }
+}
+unsafe extern "system" fn stay_active(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    // SAFETY: Windows ruft uns mit gültigen Werten auf, wir reichen sie weiter.
+    unsafe {
+        let r = DefSubclassProc(h, m, w, l);
+        if m == WM_NCACTIVATE && w == 0 {
+            DefWindowProcW(h, WM_NCACTIVATE, 1, -1);
+        }
+        r
+    }
 }
 /// Liegt überall im Fenster etwas anderes obenauf, gilt es als verdeckt. Geprüft wird ein Raster aus 48 Stellen.
 pub fn covered(hwnd: isize) -> bool {

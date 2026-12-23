@@ -8,6 +8,7 @@ use lite_core::{Action, PlayStatus, Repeat, Side, style, text};
 
 pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let p = l.player;
+    widgets::veil_block(ui.painter(), p.shrink2(vec2(style::S16, style::S24)));
     soundbar(ui, l, cx);
     let store = cx.store;
     let pb = &store.playback;
@@ -79,7 +80,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     if ready {
         let pos = (f64::from(crate::bar_position(store, cx.view)) * duration as f64) as u64;
         let a = widgets::galley(ui.painter(), &text::time(pos), style::TINY, ink(style::TEXT_DIM), 60.0);
-        ui.painter().galley(pos2(mid - half - a.size().x, cy - 8.0), a, ink(1.0));
+        widgets::put(ui.painter(), pos2(mid - half - a.size().x, cy - 8.0), a, ink(1.0));
         widgets::text(
             ui.painter(),
             pos2(mid + half, cy - 8.0),
@@ -133,7 +134,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             ui,
             Id::unique(("right", label)),
             square(pos2(x, cy), 36.0),
-            &Icon::new(g, label).on(on),
+            &Icon::new(g, label).plate().on(on),
             cx.accent,
         )
         .clicked()
@@ -149,7 +150,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             ui,
             Id::unique("right-now"),
             square(pos2(x, cy), 36.0),
-            &Icon::new(icon::MUSIC_NOTES, text::NOW).on(on),
+            &Icon::new(icon::MUSIC_NOTES, text::NOW).plate().on(on),
             cx.accent,
         )
         .clicked()
@@ -221,8 +222,7 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         let x = (q.x - size.x / 2.0).clamp(p.left(), p.right() - size.x);
         let box_ = Rect::from_min_size(pos2(x, p.top() - 46.0), size);
         let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::unique("bar-time")));
-        painter.add(ui.visuals().popup_shadow.as_shape(box_, 6.0));
-        painter.rect_filled(box_, 6.0, widgets::popup_fill(&cx.store.palette));
+        widgets::popup(&painter, box_, 6.0, &cx.store.palette);
         painter.galley(box_.min + vec2(8.0, 4.0), g, ink(1.0));
     }
 }

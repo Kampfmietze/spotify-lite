@@ -3,7 +3,7 @@ use crate::{
     color::*,
     ids::*,
     model::*,
-    settings::{CalmSettings, Settings},
+    settings::{CalmSettings, SeeThrough, Settings},
     style::HIST,
 };
 use std::{
@@ -174,7 +174,7 @@ pub enum Action {
     ToggleColorPanel,
     /// Neue Farbeinstellung; wirkt sofort und wird gespeichert.
     SetColors(ColorSettings),
-    SetSeeThrough(bool),
+    SetSeeThrough(SeeThrough),
     SetCalm(CalmSettings),
     SelectDevice(Box<str>),
     RefreshDevices,

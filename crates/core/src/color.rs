@@ -281,6 +281,56 @@ mod tests {
             }
         }
     }
+    /// Dieselbe Rechnung wie im Glas-Shader hinter Text, über jedem denkbaren Desktop und in jedem Zustand der Fläche.
+    /// Geprüft wird die schwächere Textstufe auf den Scheiben und volle Schrift direkt auf dem Lichtfeld.
+    #[test]
+    fn text_bleibt_bei_jeder_durchsicht_lesbar() {
+        use crate::{SeeThrough, style};
+        let ink = Oklab::from_srgb8(INK).to_srgb8().map(|v| f32::from(v) / 255.0);
+        let lin = |c: [f32; 3]| c.map(|v| v.powf(2.2));
+        // Mit Reserve: gemessen sind 0,58.
+        let light_max = style::DESKTOP_LIGHT + 0.12;
+        let mut worst = (f32::MAX, SeeThrough::Off, 0, 0.0);
+        for level in SeeThrough::ALL {
+            let look = level.look();
+            // Bei „Aus“ gibt es keine Tönung hinter dem Text, dafür ist das Glas deckend.
+            let dim = if level == SeeThrough::Off { 1.0 } else { style::VEIL_DIM };
+            for hue in 0..360 {
+                let h = HueSat::new(hue as f32, 100.0);
+                for l in (Combo { lights: [h; 3], accent: h }).palette().lights {
+                    let light = Oklab { a: l.a * look.tint, b: l.b * look.tint, ..l }.to_linear();
+                    let places = [
+                        (style::GLASS, style::TEXT_DIM, look.pane, style::FILL_PRESSED),
+                        (style::GLASS_LYRICS, style::TEXT_LYRIC_IDLE, look.pane, 0.0),
+                        (0.92, 1.0, look.field, style::FILL_HOVER),
+                    ];
+                    for (through, alpha, thru, fill) in places {
+                        let glass = light.map(|v| (v.max(0.0) * 1.14 * dim * through).powf(1.0 / 2.2).min(1.0));
+                        let o = (1.0 - thru).max(style::VEIL_DENSE);
+                        for desk in 0..8 {
+                            let bg: [f32; 3] = std::array::from_fn(|i| {
+                                let b = glass[i] * o + f32::from(desk >> i & 1u8) * light_max * (1.0 - o);
+                                b + (1.0 - b) * fill
+                            });
+                            let fg = std::array::from_fn(|i| bg[i] + (ink[i] - bg[i]) * alpha);
+                            let k = contrast(lin(fg), lin(bg));
+                            if k < worst.0 {
+                                worst = (k, level, hue, through);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println!("schlechtester Fall: {worst:?}");
+        assert!(worst.0 >= 4.5, "{worst:?}");
+    }
+    #[test]
+    fn stufen_werden_klarer() {
+        for w in crate::style::LOOKS.windows(2) {
+            assert!(w[1].field > w[0].field + 0.1 && w[1].pane > w[0].pane + 0.04 && w[1].field > w[1].pane);
+        }
+    }
     #[test]
     fn eigene_kombination_ignoriert_das_cover() {
         let mut s = ColorSettings { mode: ColorMode::Own, own: PRESETS[3].1, ..Default::default() };

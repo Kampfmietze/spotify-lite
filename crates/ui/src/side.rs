@@ -92,6 +92,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
         let list = Rect::from_min_max(pos2(pane.left(), y), pos2(pane.right(), foot));
         let q: &[Arc<Track>] = &store.queue;
         widgets::scroll(ui, Id::unique("queue"), list, q.len() as f32 * style::ROW_H, |ui, a| {
+            crate::tracks::block(ui, a, a.top, style::ROW_H, q.len());
             for i in a.rows(a.top, style::ROW_H, q.len()) {
                 let r =
                     Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));

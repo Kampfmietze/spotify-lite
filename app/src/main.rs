@@ -39,6 +39,9 @@ struct App {
     last: Instant,
     hwnd: isize,
     acrylic: bool,
+    acrylic_shown: bool,
+    /// Transparenzeffekte in Windows
+    clear: bool,
     wide_fonts: bool,
     cover_url: String,
     still_since: Instant,
@@ -72,7 +75,7 @@ impl App {
             umzug::take_over_sign_in(settings.client_id.as_deref());
         }
         args.apply(&mut settings);
-        let acrylic = args.shot.is_none() && window_vibrancy::apply_acrylic(cc, None).is_ok();
+        let acrylic = args.shot.is_none() && win::acrylic(hwnd);
         let (tx, events) = mpsc::channel();
         let ctx = cc.egui_ctx.clone();
         let sink: Sink = Arc::new(move |e| {
@@ -111,6 +114,8 @@ impl App {
             last: now,
             hwnd,
             acrylic,
+            acrylic_shown: acrylic,
+            clear: win::transparency_on(),
             wide_fonts: false,
             cover_url: String::new(),
             still_since: now,
@@ -222,6 +227,7 @@ impl App {
                 win::when_uncovered(self.hwnd, move || ctx.request_repaint());
             }
             self.logic.store.animate = self.shot.is_some() || win::animations_on();
+            self.clear = win::transparency_on();
         }
         // Nach dem Stopp schwingt die Linie noch 400 ms aus.
         let settling = now.duration_since(self.still_since) < Duration::from_millis(600);
@@ -347,6 +353,12 @@ impl eframe::App for App {
             }
             colors
         };
+        // Aufnahmen haben keinen Desktop hinter sich, es sei denn, `--vor` legt einen darunter.
+        let through = match &self.shot {
+            Some(s) => s.backdrop.is_some(),
+            None => self.clear && self.acrylic,
+        };
+        let look = if through { store.settings.see_through } else { SeeThrough::Off }.look();
         let glass_mid = if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS };
         let mouse = ctx.pointer_hover_pos().filter(|_| focused || self.shot.is_some());
         let scene = Scene {
@@ -354,7 +366,7 @@ impl eframe::App for App {
             panes: [(l.library, style::GLASS), (l.content, glass_mid), (l.side, style::GLASS)],
             player: l.player,
             origin: l.cover.center(),
-            position: lite_ui::bar_position(store, &self.view),
+            position: store.playback.track.is_some().then(|| lite_ui::bar_position(store, &self.view)),
             hist: store.hist,
             loudness: store.loudness,
             bar_hover: self.view.bar_hover,
@@ -365,7 +377,7 @@ impl eframe::App for App {
                 glow: light.map(|c| c.to_linear().map(|v| v.clamp(0.0, 1.0))),
                 shine: self.calm.glow.level,
             }),
-            see_through: if self.acrylic && store.settings.see_through { style::SEE_THROUGH } else { 0.0 },
+            look,
             moving: store.playback.playing() && store.animate && self.shot.is_none(),
         };
         self.glass.paint(ui.painter(), &scene, dt);
@@ -387,6 +399,13 @@ impl eframe::App for App {
             if let Some(t) = track.filter(|_| self.calm.due(&store.settings.calm, self.last).is_some()) {
                 lite_ui::calm::preload(ui, window, t, &mut self.textures);
             }
+        }
+        self.glass.set_veils(lite_ui::widgets::take_veils(&ctx));
+        // Beim Ausschalten erst, wenn das Glas ganz deckt
+        let shown = through && (look.field > 0.0 || self.glass.animating());
+        if self.acrylic && shown != self.acrylic_shown {
+            self.acrylic_shown = shown;
+            win::show_acrylic(self.hwnd, shown);
         }
         for f in lite_ui::widgets::take_fades(&ctx) {
             f.set(self.glass.fade(f.rect, f.bottom));
@@ -452,7 +471,7 @@ fn main() -> eframe::Result {
         .with_decorations(false)
         // Leer: Das Symbol setzt `win::set_icon` selbst, ohne Umrechnen und auch ohne Fokus.
         .with_icon(egui::IconData::default())
-        .with_transparent(args.shot.is_none())
+        .with_transparent(args.shot.is_none() || args.backdrop.is_some())
         // Aufnahmen und Messläufe sollen niemandem den Fokus stehlen.
         .with_active(args.shot.is_none() && args.scenario.is_none())
         .with_window_level(if args.shot.is_some() || args.scenario.is_some() {

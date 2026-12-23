@@ -619,8 +619,8 @@ impl Logic {
                 self.colors_by_hand = true;
                 self.save_soon();
             }
-            Action::SetSeeThrough(on) => {
-                self.store.settings.see_through = on;
+            Action::SetSeeThrough(l) => {
+                self.store.settings.see_through = l;
                 self.save_soon();
             }
             Action::SetCalm(c) => {

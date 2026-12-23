@@ -14,17 +14,12 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let h = match &store.home {
         Load::Ready(h) => h,
         Load::Failed(f) => return tracks::placeholder(ui, pane, Some(f), None, cx),
-        _ => return tracks::placeholder(ui, pane, None, None, cx),
+        _ => return tracks::loading(ui, pane, false),
     };
     let recent = &h.recent[..h.recent.len().min(6)];
     if recent.is_empty() && h.top_artists.is_empty() && h.top_tracks.is_empty() {
-        widgets::empty(
-            ui,
-            pane.min + Vec2::splat(style::S24),
-            pane.width() - 48.0,
-            Some(icon::MUSIC_NOTES),
-            text::EMPTY_HOME,
-        );
+        let at = pane.min + Vec2::splat(style::S24);
+        widgets::blank_page(ui, at, pane.width() - 48.0, icon::MUSIC_NOTES, text::HOME_TITLE, text::EMPTY_HOME);
         return;
     }
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 128.0);
@@ -103,7 +98,7 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
                 if widgets::play_button(
                     ui,
                     Id::unique("artist-play"),
-                    pos2(x + 24.0, o.y + 130.0),
+                    pos2(x + 24.0, o.y + 136.0),
                     48.0,
                     playing,
                     label,
@@ -118,7 +113,7 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
                 if widgets::icon_button(
                     ui,
                     Id::unique("artist-heart"),
-                    square(pos2(x + 76.0, o.y + 130.0), 36.0),
+                    square(pos2(x + 76.0, o.y + 136.0), 36.0),
                     &i,
                     cx.accent,
                 )

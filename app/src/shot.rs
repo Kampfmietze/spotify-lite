@@ -1,4 +1,5 @@
-//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|0..1]`
+//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|0..1]
+//! [--durchsicht aus|leicht|mittel|stark|sehrstark] [--vor weiss|schwarz|bunt|text]`
 use crate::{demo, logic::Logic};
 use egui::{Event as Ev, PointerButton, ViewportCommand, pos2};
 use lite_core::*;
@@ -22,6 +23,9 @@ pub struct Args {
     pub mouse: Option<(f32, f32, String)>,
     pub scenario: Option<f32>,
     pub calm: Option<CalmArg>,
+    pub level: Option<SeeThrough>,
+    /// Was in einer Aufnahme hinter dem Fenster liegt
+    pub backdrop: Option<String>,
 }
 impl Args {
     pub fn parse() -> Self {
@@ -37,6 +41,13 @@ impl Args {
             colors: after("--farben", 1),
             scenario: after("--szenario", 1).and_then(|s| s.parse().ok()),
             calm: after("--ruhe", 1).map(|s| s.parse().map_or(CalmArg::Off, CalmArg::At)),
+            level: after("--durchsicht", 1).and_then(|s| {
+                ["aus", "leicht", "mittel", "stark", "sehrstark"]
+                    .iter()
+                    .position(|n| *n == s)
+                    .map(|i| SeeThrough::ALL[i])
+            }),
+            backdrop: after("--vor", 1),
             size: after("--groesse", 1).and_then(|s| pair(s, 'x')).and_then(|(w, h)| Some([w, h.parse().ok()?])),
             zoom: after("--zoom", 1).and_then(|s| s.parse().ok()),
             mouse: after("--maus", 1).and_then(|s| pair(s, ',')).and_then(|(x, r)| {
@@ -46,6 +57,9 @@ impl Args {
         }
     }
     pub fn apply(&self, s: &mut Settings) {
+        if let Some(l) = self.level {
+            s.see_through = l;
+        }
         if let Some(n) = &self.colors
             && let Some((_, c)) = PRESETS.iter().find(|p| p.0.eq_ignore_ascii_case(n))
         {
@@ -141,13 +155,36 @@ impl Args {
         Some(self.camera(file, t0))
     }
     fn camera(&self, file: String, now_ms: u64) -> Shot {
-        Shot { file, now_ms, n: 0, zoom: self.zoom.unwrap_or(1.0), mouse: self.mouse.clone(), done: Arc::default() }
+        Shot {
+            backdrop: self.backdrop.clone(),
+            file,
+            now_ms,
+            n: 0,
+            zoom: self.zoom.unwrap_or(1.0),
+            mouse: self.mouse.clone(),
+            done: Arc::default(),
+        }
+    }
+}
+
+/// Nachgestellter Desktop, schon weichgezeichnet: einfarbig oder mit großen bunten Flecken.
+fn desktop(kind: &str, x: usize, y: usize) -> [f32; 3] {
+    let (x, y) = (x as f32, y as f32);
+    match kind {
+        "weiss" => [style::DESKTOP_LIGHT; 3],
+        "bunt" => {
+            let wave = |a: f32, b: f32, c: f32| 0.5 + 0.5 * ((x * a + y * b).sin() * (y * a - x * b + c).cos());
+            [wave(0.006, 0.004, 0.0), wave(0.004, -0.007, 2.0), wave(-0.005, 0.006, 4.0)]
+                .map(|v| ((v - 0.5) * 1.2 + 0.42).clamp(0.05, 0.85))
+        }
+        _ => [style::DESKTOP_DARK; 3],
     }
 }
 
 pub struct Shot {
     file: String,
     pub now_ms: u64,
+    pub backdrop: Option<String>,
     n: u32,
     zoom: f32,
     mouse: Option<(f32, f32, String)>,
@@ -177,9 +214,22 @@ impl Shot {
             ctx.set_zoom_factor(self.zoom / ctx.native_pixels_per_point().unwrap_or(1.0));
         }
         if self.n == 140 {
-            let (file, done) = (self.file.clone(), self.done.clone());
+            let (file, done, behind) = (self.file.clone(), self.done.clone(), self.backdrop.clone());
             ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
-                let rgba: Vec<u8> = img.pixels().iter().flat_map(|c| [c.r(), c.g(), c.b(), 255]).collect();
+                let w = img.width();
+                let rgba: Vec<u8> = img
+                    .pixels()
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(i, c)| {
+                        // Wie Windows: vormultipliziert über den weichgezeichneten Desktop
+                        let b = behind.as_deref().map_or([0.0; 3], |k| desktop(k, i % w, i / w));
+                        let mix = |v: u8, b: f32| {
+                            (f32::from(v) + b * (255.0 - f32::from(c.a()))).round().clamp(0.0, 255.0) as u8
+                        };
+                        [mix(c.r(), b[0]), mix(c.g(), b[1]), mix(c.b(), b[2]), 255]
+                    })
+                    .collect();
                 let r =
                     image::save_buffer(&file, &rgba, img.width() as u32, img.height() as u32, image::ColorType::Rgba8);
                 if let Err(e) = r {

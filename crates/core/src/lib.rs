@@ -12,5 +12,5 @@ pub use color::{ColorMode, ColorSettings, Combo, HueSat, Oklab, PRESETS, Palette
 pub use ids::{Id, Kind, Uri};
 pub use model::*;
 pub use msg::*;
-pub use settings::{CalmLight, CalmSettings, Settings};
+pub use settings::{CalmLight, CalmSettings, SeeThrough, Settings};
 pub use state::*;

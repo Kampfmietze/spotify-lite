@@ -35,6 +35,13 @@ pub fn popup_fill(p: &Palette) -> Color32 {
     rgb(Oklab { l: style::L_POPUP, ..p.base }.fit())
 }
 
+/// Deckendes Feld mit weichem Schatten und feiner Kante, für alles, was über den Scheiben liegt.
+pub fn popup(p: &Painter, r: Rect, radius: f32, pal: &Palette) {
+    p.add(p.ctx().global_style().visuals.popup_shadow.as_shape(r, radius));
+    p.rect_filled(r, radius, popup_fill(pal));
+    p.rect_stroke(r, radius, Stroke::new(1.0, white(style::POPUP_EDGE)), StrokeKind::Inside);
+}
+
 /// egui-Grundeinstellungen: nur das, was wir nicht selbst zeichnen (Tooltips, Rollbalken, Textcursor).
 pub fn apply_style(ctx: &egui::Context, p: &Palette) {
     let fill = popup_fill(p);
@@ -47,7 +54,7 @@ pub fn apply_style(ctx: &egui::Context, p: &Palette) {
         v.dark_mode = true;
         v.window_fill = fill;
         v.panel_fill = Color32::TRANSPARENT;
-        v.window_stroke = Stroke::NONE;
+        v.window_stroke = Stroke::new(1.0, white(style::POPUP_EDGE));
         v.window_corner_radius = egui::CornerRadius::same(style::POPUP_RADIUS as u8);
         v.menu_corner_radius = egui::CornerRadius::same(style::POPUP_RADIUS as u8);
         let shadow = egui::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(110) };
@@ -69,6 +76,50 @@ pub fn apply_style(ctx: &egui::Context, p: &Palette) {
             *f = FontId::proportional(style::SMALL.size);
         }
     });
+}
+
+/// Eine Fläche, hinter der das Glas dichter wird, mit ihrer Deckkraft
+pub type Veil = (Rect, f32);
+fn veils_id() -> Id {
+    Id::unique("veils")
+}
+/// Alle Flächen dieses Bildes. `app` gibt sie dem Glas-Shader.
+pub fn take_veils(ctx: &egui::Context) -> Vec<Veil> {
+    ctx.data_mut(|d| d.remove_temp(veils_id())).unwrap_or_default()
+}
+/// Hier steht etwas zu lesen: Bei Durchsicht wird das Glas dahinter dichter. Menüs und Hinweise sind ohnehin deckend.
+fn veil(p: &Painter, r: Rect) {
+    veil_weighted(p, r, 1.0);
+}
+/// Block aus Zeilen: leicht getönt, damit die Zeilen darin auf einer ruhigen Fläche stehen statt auf einzelnen Flecken.
+pub fn veil_block(p: &Painter, r: Rect) {
+    veil_weighted(p, r, style::VEIL_BLOCK);
+}
+fn veil_weighted(p: &Painter, r: Rect, weight: f32) {
+    let r = r.intersect(p.clip_rect());
+    if p.layer_id().order == egui::Order::Background && r.is_positive() && p.opacity() > 0.0 {
+        let v = (r.expand(2.0), weight * p.opacity());
+        p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Vec<Veil>>(veils_id()).push(v));
+    }
+}
+/// Dunkle Zeichen stehen immer auf einer hellen Fläche und brauchen nichts dahinter.
+fn is_dark(c: Color32) -> bool {
+    c.a() == 255 && u16::from(c.r()) + u16::from(c.g()) + u16::from(c.b()) < 200
+}
+/// Zeichnet gesetzten Text. Alles Lesbare geht hier durch.
+pub fn put(p: &Painter, at: Pos2, g: Arc<Galley>, c: Color32) {
+    if !is_dark(c) {
+        veil(p, Rect::from_min_size(at + g.rect.min.to_vec2(), g.size()));
+    }
+    p.galley(at, g, c);
+}
+
+/// Wie `put` in Schriftfarbe, aber mit wechselnder Deckkraft, ohne den Text neu zu setzen.
+pub fn put_faded(p: &Painter, at: Pos2, g: Arc<Galley>, alpha: f32) {
+    veil(p, Rect::from_min_size(at + g.rect.min.to_vec2(), g.size()));
+    let mut p = p.clone();
+    p.multiply_opacity(alpha);
+    p.galley(at, g, ink(1.0));
 }
 
 /// Eine Zeile Text; was nicht passt, endet auf „…“.
@@ -98,7 +149,7 @@ pub fn text_col(p: &Painter, at: Pos2, s: &str, t: Type, c: Color32, width: f32)
     let g = galley(p, s, t, c, width);
     let r = Rect::from_min_size(at, g.size());
     let cut = g.elided;
-    p.galley(at, g, c);
+    put(p, at, g, c);
     (r, cut)
 }
 /// Umbrochener Absatz, liefert die Höhe.
@@ -106,7 +157,7 @@ pub fn paragraph(p: &Painter, at: Pos2, s: &str, t: Type, alpha: f32, width: f32
     let c = ink(alpha);
     let g = p.layout_job(job(s, t, c, width, usize::MAX));
     let h = g.size().y;
-    p.galley(at, g, c);
+    put(p, at, g, c);
     h
 }
 /// Text, der beim Darüberfahren vollständig erscheint, wenn er gekürzt ist.
@@ -120,6 +171,9 @@ pub fn text_tip(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: 
 
 pub fn glyph(p: &Painter, center: Pos2, icon: &str, size: f32, filled: bool, c: Color32) {
     let family = FontFamily::Name(if filled { FONT_ICON_FILL } else { FONT_ICON }.into());
+    if !is_dark(c) {
+        veil(p, square(center, size));
+    }
     p.text(center, Align2::CENTER_CENTER, icon, FontId::new(size, family), c);
 }
 
@@ -206,7 +260,7 @@ pub fn icon_button(ui: &Ui, id: Id, rect: Rect, i: &Icon<'_>, accent: Color32) -
     } else {
         ink(1.0)
     };
-    glyph(ui.painter(), rect.center(), i.glyph, i.size, i.on, c);
+    glyph(ui.painter(), rect.center(), i.glyph, i.size, i.on && !plate, c);
     focus_ring(ui, &r, rect, 6.0, accent);
     r.on_hover_text(i.label)
 }
@@ -259,7 +313,7 @@ pub fn button(ui: &Ui, id: Id, at: Pos2, label: &str, strong: bool, enabled: boo
             state_fill(ui, &r, rect, 6.0, false);
         }
     }
-    ui.painter().galley(rect.center() - g.size() / 2.0, g, c);
+    put(ui.painter(), rect.center() - g.size() / 2.0, g, c);
     focus_ring(ui, &r, rect.expand(2.0), 8.0, cx.accent);
     r
 }
@@ -271,7 +325,7 @@ pub fn chip(ui: &Ui, id: Id, at: Pos2, label: &str, on: bool, cx: &Cx<'_>) -> Re
     let r = ui.interact(rect, id, Sense::click());
     r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, label));
     state_fill(ui, &r, rect, 6.0, on);
-    ui.painter().galley(rect.center() - g.size() / 2.0, g, ink(1.0));
+    put(ui.painter(), rect.center() - g.size() / 2.0, g, ink(1.0));
     focus_ring(ui, &r, rect, 6.0, cx.accent);
     r
 }
@@ -283,7 +337,7 @@ pub fn link(ui: &Ui, id: Id, at: Pos2, s: &str, t: Type, alpha: f32, width: f32,
     let cut = g.elided;
     let r = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     info(&r, Role::Link, true, s);
-    ui.painter().galley(at, g, ink(alpha));
+    put(ui.painter(), at, g, ink(alpha));
     state_fill(ui, &r, rect.expand2(vec2(4.0, 1.0)), 4.0, false);
     focus_ring(ui, &r, rect.expand(2.0), 4.0, cx.accent);
     if cut { r.on_hover_text(s) } else { r }
@@ -332,6 +386,7 @@ pub fn slider(
         }
     }
     let v = new.unwrap_or(s.value);
+    veil(ui.painter(), bar);
     track(ui.painter(), bar, v);
     let x = bar.left() + bar.width() * v;
     let head = Rect::from_center_size(pos2(x, bar.center().y), vec2(3.0, 14.0));
@@ -378,6 +433,7 @@ pub fn field(
     secret: bool,
     cx: &Cx<'_>,
 ) -> Response {
+    veil(ui.painter(), rect);
     ui.painter().rect_filled(rect, 6.0, Color32::BLACK.gamma_multiply(style::FILL_INPUT));
     let mut inner = rect.shrink2(vec2(style::S12, 0.0));
     if let Some(g) = icon {
@@ -580,6 +636,24 @@ pub fn menu_item(ui: &mut Ui, label: &str, enabled: bool, cx: &Cx<'_>) -> bool {
 pub fn menu_gap(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), style::S8), Sense::hover());
     ui.painter().hline(r.shrink2(vec2(style::S12, 0.0)).x_range(), r.center().y, Stroke::new(1.0, white(0.08)));
+}
+
+/// Eine ganze Seite ohne Inhalt: Symbol, was los ist, was hilft. Liefert die Höhe.
+pub fn blank_page(ui: &Ui, at: Pos2, width: f32, icon: &str, title: &str, s: &str) -> f32 {
+    glyph(ui.painter(), at + Vec2::splat(20.0), icon, 40.0, false, ink(style::TEXT_DIM));
+    let y = at.y + 40.0 + style::S16;
+    text(ui.painter(), pos2(at.x, y), title, style::SECTION, 1.0, width);
+    let y = y + style::SECTION.line + style::S4;
+    y + paragraph(ui.painter(), pos2(at.x, y), s, style::BODY, style::TEXT_DIM, width.min(420.0)) - at.y
+}
+/// Platzhalter in Form einer Zeile: Bild und zwei Textzeilen, `n` bestimmt nur ihre Länge.
+pub fn loading_row(p: &Painter, cover: Rect, width: f32, n: usize) {
+    let c = white(style::FILL_LOADING);
+    p.rect_filled(cover, style::COVER_RADIUS, c);
+    let at = cover.right_top() + vec2(style::S12, 6.0);
+    let long = width * [0.72, 0.5, 0.62, 0.84, 0.56][n % 5];
+    p.rect_filled(Rect::from_min_size(at, vec2(long, 10.0)), 3.0, c);
+    p.rect_filled(Rect::from_min_size(at + vec2(0.0, 18.0), vec2(long * 0.6, 8.0)), 3.0, c);
 }
 
 /// Leerer oder fehlerhafter Zustand: Symbol, klarer Text, wenn möglich nächster Schritt.

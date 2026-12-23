@@ -17,20 +17,16 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let r = match &store.search {
         Load::Ready(r) => r,
         Load::Failed(f) => return tracks::placeholder(ui, pane, Some(f), None, cx),
-        Load::Loading => return tracks::placeholder(ui, pane, None, None, cx),
+        Load::Loading => return tracks::loading(ui, pane, false),
         Load::Idle => {
-            widgets::empty(ui, at, pane.width() - 48.0, Some(icon::MAGNIFYING_GLASS), text::EMPTY_SEARCH);
+            let w = pane.width() - 48.0;
+            widgets::blank_page(ui, at, w, icon::MAGNIFYING_GLASS, text::SEARCH_TITLE, text::EMPTY_SEARCH);
             return;
         }
     };
     if r.tracks.is_empty() && r.artists.is_empty() && r.albums.is_empty() && r.playlists.is_empty() {
-        widgets::empty(
-            ui,
-            at,
-            pane.width() - 48.0,
-            Some(icon::MAGNIFYING_GLASS),
-            &text::no_results(&store.search_query),
-        );
+        let s = text::no_results(&store.search_query);
+        widgets::blank_page(ui, at, pane.width() - 48.0, icon::MAGNIFYING_GLASS, text::NO_RESULTS_TITLE, &s);
         return;
     }
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 128.0);

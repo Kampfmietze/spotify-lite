@@ -34,8 +34,14 @@ pub const S32: f32 = 32.0;
 pub const S48: f32 = 48.0;
 
 pub const TEXT_DIM: f32 = 0.72;
-pub const TEXT_LYRIC_IDLE: f32 = 0.50;
+pub const TEXT_LYRIC_IDLE: f32 = 0.64;
+/// Zeile unter der Maus
+pub const TEXT_LYRIC_HOVER: f32 = 0.85;
 pub const TEXT_DISABLED: f32 = 0.45;
+/// Ruhige Flächen, solange etwas lädt
+pub const FILL_LOADING: f32 = 0.06;
+/// Feine Kante um Menüs, Hinweise und Farbfeld
+pub const POPUP_EDGE: f32 = 0.10;
 pub const FILL_HOVER: f32 = 0.07;
 pub const FILL_SELECTED: f32 = 0.09;
 pub const FILL_PRESSED: f32 = 0.12;
@@ -46,7 +52,38 @@ pub const L_POPUP: f32 = 0.20;
 
 pub const GLASS: f32 = 0.35;
 pub const GLASS_LYRICS: f32 = 0.50;
-pub const SEE_THROUGH: f32 = 0.15;
+/// Eine Stufe der Durchsicht verändert das ganze Glas gemeinsam.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Look {
+    /// Wie viel vom Desktop durch das Lichtfeld kommt, 0..1
+    pub field: f32,
+    /// Dasselbe durch die Scheiben
+    pub pane: f32,
+    /// Kantenlicht, 1 = wie bei deckendem Glas
+    pub edge: f32,
+    /// Farbkraft des Lichts, 1 = wie bei deckendem Glas. Dünnes Glas braucht mehr, sonst wirkt es ausgewaschen.
+    pub tint: f32,
+}
+const fn look(field: f32, pane: f32, edge: f32, tint: f32) -> Look {
+    Look { field, pane, edge, tint }
+}
+/// Aus, Leicht, Mittel, Stark, Sehr stark
+pub const LOOKS: [Look; 5] = [
+    look(0.0, 0.0, 1.0, 1.0),
+    look(0.15, 0.05, 1.0, 1.0),
+    look(0.42, 0.24, 1.4, 1.15),
+    look(0.70, 0.48, 1.9, 1.3),
+    look(0.96, 0.76, 2.6, 1.5),
+];
+/// Windows staucht die Helligkeit hinter dem Fenster auf diesen Bereich (gemessen: 54 und 146 von 255), Farben bleiben.
+pub const DESKTOP_DARK: f32 = 0.21;
+pub const DESKTOP_LIGHT: f32 = 0.58;
+/// Hinter Text und Symbolen ist das Glas dichter: Deckkraft, verbleibendes Licht, weicher Rand in Punkten.
+pub const VEIL_DENSE: f32 = 0.90;
+pub const VEIL_DIM: f32 = 0.60;
+/// So viel davon bekommt die ganze Fläche einer Liste.
+pub const VEIL_BLOCK: f32 = 0.30;
+pub const VEIL_SOFT: f32 = 48.0;
 
 /// Schriftgrad: Größe, Zeilenhöhe, Gewicht. Andere gibt es nicht.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -71,14 +108,14 @@ pub const TINY: Type = t(12.0, 16.0, 400.0);
 
 /// Zeiten in Sekunden
 pub const T_SONG_COLORS: f32 = 0.9;
-pub const T_MANUAL_COLORS: f32 = 0.25;
+pub const T_MANUAL_COLORS: f32 = 0.20;
 pub const T_MOUSE_LIGHT: f32 = 0.08;
 pub const T_FIELD_MOUSE: f32 = 0.6;
-pub const T_HOVER_IN: f32 = 0.09;
+pub const T_HOVER_IN: f32 = 0.12;
 pub const T_HOVER_OUT: f32 = 0.16;
-pub const T_PANE: f32 = 0.26;
+pub const T_PANE: f32 = 0.20;
 pub const PANE_SLIDE: f32 = 24.0;
-pub const T_LYRIC_FADE: f32 = 0.22;
+pub const T_LYRIC_FADE: f32 = 0.20;
 pub const T_LYRIC_MOVE: f32 = 0.35;
 pub const T_STRING_REST: f32 = 0.4;
 /// Ruheansicht: hinein, hinaus

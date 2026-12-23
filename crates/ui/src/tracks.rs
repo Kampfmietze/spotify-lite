@@ -20,11 +20,18 @@ pub struct List<'a> {
 
 /// Zeichnet die sichtbaren Zeilen ab `y0`.
 pub fn rows(ui: &mut Ui, a: Area, y0: f32, l: &List<'_>, cx: &mut Cx<'_>) {
+    block(ui, a, y0, style::ROW_H, l.tracks.len());
     for i in a.rows(y0, style::ROW_H, l.tracks.len()) {
         let r = Rect::from_min_size(pos2(a.left(), y0 + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
         let id = l.key.with(i);
         widgets::scoped(ui, id, r, |ui| row(ui, id, r, i, l, cx));
     }
+}
+
+/// Ruhige Tönung hinter allen sichtbaren Zeilen einer Liste
+pub fn block(ui: &Ui, a: Area, y0: f32, h: f32, n: usize) {
+    let r = Rect::from_min_size(pos2(a.left(), y0), vec2(a.width(), n as f32 * h)).intersect(a.view);
+    widgets::veil_block(ui.painter(), r.shrink2(vec2(style::S16, 0.0)));
 }
 
 fn is_playing_here(l: &List<'_>, t: &Track, cx: &Cx<'_>) -> bool {
@@ -81,7 +88,7 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
         let c = if current { cx.accent } else { ink(dim) };
         let ty = if current { style::BODY_STRONG } else { style::BODY };
         let g = widgets::galley(ui.painter(), &(i + 1).to_string(), ty, c, 48.0);
-        ui.painter().galley(num.center() - g.size() / 2.0, g, c);
+        widgets::put(ui.painter(), num.center() - g.size() / 2.0, g, c);
     }
     let mut x = r.left() + 60.0;
     if l.covers {
@@ -91,7 +98,7 @@ fn row(ui: &mut Ui, id: Id, r: Rect, i: usize, l: &List<'_>, cx: &mut Cx<'_>) {
     // Spalten von rechts: Dauer, Herz, Album
     let time_r = r.right() - style::S24;
     let g = widgets::galley(ui.painter(), &text::time(u64::from(t.duration_ms)), style::TINY, ink(dim), 60.0);
-    ui.painter().galley(pos2(time_r - g.size().x, cy - 8.0), g, ink(dim));
+    widgets::put(ui.painter(), pos2(time_r - g.size().x, cy - 8.0), g, ink(dim));
     let heart = square(pos2(time_r - 64.0, cy), 32.0);
     let saved = cx.store.saved.contains(&t.uri());
     let label = if saved { text::UNLIKE } else { text::LIKE };
@@ -280,22 +287,39 @@ fn pick_playlist(ui: &mut Ui, uris: &[Uri], cx: &mut Cx<'_>) {
     });
 }
 
+/// Ruhige Flächen in der Form der späteren Seite: Kopf oder Abschnittstitel, darunter Zeilen, die nach unten auslaufen.
+pub fn loading(ui: &Ui, pane: Rect, head: bool) {
+    let at = pane.min + vec2(style::S24, style::S24);
+    let c = widgets::white(style::FILL_LOADING);
+    let y0 = if head {
+        ui.painter().rect_filled(Rect::from_min_size(at, Vec2::splat(160.0)), style::COVER_RADIUS_BIG, c);
+        ui.painter().rect_filled(Rect::from_min_size(at + vec2(184.0, 20.0), vec2(240.0, 30.0)), 4.0, c);
+        ui.painter().rect_filled(Rect::from_min_size(at + vec2(184.0, 66.0), vec2(140.0, 12.0)), 3.0, c);
+        ui.painter().circle_filled(at + vec2(208.0, 136.0), 24.0, c);
+        pane.top() + HEAD + COLUMNS
+    } else {
+        ui.painter().rect_filled(Rect::from_min_size(at + vec2(0.0, 4.0), vec2(120.0, 18.0)), 4.0, c);
+        at.y + style::SECTION.line + style::S12
+    };
+    let mut p = ui.painter().with_clip_rect(pane.shrink(1.0));
+    let n = ((pane.bottom() - y0) / style::ROW_H).ceil().max(0.0) as usize;
+    for i in 0..n {
+        p.set_opacity(ui.painter().opacity() * (1.0 - i as f32 / n as f32));
+        let row = pos2(pane.left() + 80.0, y0 + (i as f32 + 0.5) * style::ROW_H);
+        widgets::loading_row(&p, square(row, 40.0), 220.0, i);
+    }
+    ui.interact(pane, Id::unique("loading"), Sense::hover())
+        .widget_info(|| WidgetInfo::labeled(Role::Label, true, text::LOADING));
+}
 /// Fehler oder Laden, wenn eine Seite (noch) keinen Inhalt hat.
 pub fn placeholder(ui: &Ui, pane: Rect, fault: Option<&Fault>, open: Option<Uri>, cx: &mut Cx<'_>) {
     let at = pane.min + vec2(style::S24, style::S24);
     let Some(f) = fault else {
-        // Ruhige Flächen in der Form der späteren Seite
-        ui.painter().rect_filled(Rect::from_min_size(at, Vec2::splat(160.0)), 8.0, widgets::white(0.04));
-        ui.painter().rect_filled(
-            Rect::from_min_size(at + vec2(184.0, 72.0), vec2(240.0, 32.0)),
-            4.0,
-            widgets::white(0.04),
-        );
-        ui.interact(pane, Id::unique("loading"), Sense::hover())
-            .widget_info(|| WidgetInfo::labeled(Role::Label, true, text::LOADING));
+        loading(ui, pane, true);
         return;
     };
-    let h = widgets::empty(ui, at, pane.width() - 48.0, Some(icon::WARNING_CIRCLE), &text::fault(f));
+    let title = if *f == Fault::NotAvailable { text::NOT_AVAILABLE_TITLE } else { text::FAULT_TITLE };
+    let h = widgets::blank_page(ui, at, pane.width() - 48.0, icon::WARNING_CIRCLE, title, &text::fault(f));
     let y = at.y + h + style::S16;
     let mut x = at.x;
     if *f != Fault::NotAvailable {
@@ -367,7 +391,7 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
                 && widgets::play_button(
                     ui,
                     Id::unique("page-play"),
-                    pos2(x + 24.0, o.y + 130.0),
+                    pos2(x + 24.0, o.y + 136.0),
                     48.0,
                     playing,
                     label,
@@ -383,7 +407,7 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
                 if widgets::icon_button(
                     ui,
                     Id::unique("page-heart"),
-                    square(pos2(x + 76.0, o.y + 130.0), 36.0),
+                    square(pos2(x + 76.0, o.y + 136.0), 36.0),
                     &i,
                     cx.accent,
                 )
@@ -396,7 +420,9 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
         let y = a.top + HEAD;
         if empty {
             let s = if ctx == Context::Liked { text::EMPTY_LIKED } else { text::EMPTY_LIST };
-            widgets::empty(ui, pos2(o.x, y), a.width() - 48.0, None, s);
+            widgets::text(ui.painter(), pos2(o.x, y), text::EMPTY_LIST_TITLE, style::SECTION, 1.0, a.width() - 48.0);
+            let at = pos2(o.x, y + style::SECTION.line + style::S4);
+            widgets::paragraph(ui.painter(), at, s, style::BODY, style::TEXT_DIM, (a.width() - 48.0).min(420.0));
             return;
         }
         let cr = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), COLUMNS));
@@ -428,12 +454,13 @@ fn byline(ui: &Ui, at: egui::Pos2, p: &lite_core::TrackPage, w: f32, cx: &mut Cx
 fn columns(ui: &Ui, r: Rect, l: &List<'_>) {
     let y = r.top() + 4.0;
     let t = |x: f32, s: &str| widgets::text(ui.painter(), pos2(x, y), s, style::TINY, style::TEXT_DIM, 200.0);
-    t(r.left() + 26.0, text::COL_NUMBER);
+    let g = widgets::galley(ui.painter(), text::COL_NUMBER, style::TINY, ink(style::TEXT_DIM), 40.0);
+    widgets::put(ui.painter(), pos2(r.left() + 32.0 - g.size().x / 2.0, y), g, ink(style::TEXT_DIM));
     t(r.left() + 60.0, text::COL_TITLE);
     let end = r.right() - style::S24;
     if l.album && r.width() >= 560.0 {
         t(end - 64.0 - 16.0 - style::S12 - (r.width() * 0.28).floor(), text::COL_ALBUM);
     }
     let g = widgets::galley(ui.painter(), text::COL_TIME, style::TINY, ink(style::TEXT_DIM), 80.0);
-    ui.painter().galley(pos2(end - g.size().x, y), g, ink(style::TEXT_DIM));
+    widgets::put(ui.painter(), pos2(end - g.size().x, y), g, ink(style::TEXT_DIM));
 }

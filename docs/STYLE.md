@@ -1,5 +1,7 @@
 ## 3. Stil
 
+> **Geändert mit dem Auftrag „Spotify Lite“ (12/2026).** Wo er der ersten Fassung widerspricht, gilt der neue Auftrag. Neu sind die Ruheansicht, fünf Stufen der Durchsicht, die Tönung hinter Text, 64 % für inaktive Lyrics und Übergänge von 120 bis 200 ms. Aufgehoben sind für die Ruheansicht „Cover werden nie animiert“ und „außer Soundbar und Lichtfeld reagiert nichts auf die Musik“.
+
 Dieses Kapitel ist der Kern des Auftrags. Leg es wörtlich als `docs/STYLE.md` ab. Jeder Sub-Agent, der etwas Sichtbares baut, liest es.
 
 ### Die Idee
@@ -47,7 +49,7 @@ Ohne weiteres Zutun passt sich die App bei jedem Titel an das Cover an. Verklein
 - Hat das Cover weniger als drei Farben, variiere die Helligkeit. Erfinde keine Farbtöne. Bei grauen Covern ist der Akzent gleich der Schriftfarbe, ohne Cover ist der Grundton `#191414`.
 - Der Akzent erscheint nur hier: gespielter Teil der Soundbar, Nummer und Name des laufenden Titels, eingeschaltete Symbole, Fokusrahmen. Der große Play-Knopf ist hell mit dunklem Symbol.
 - Farbe ist nie das einzige Zeichen: Der laufende Titel ist zusätzlich halbfett, eingeschaltete Symbole sind gefüllt.
-- Es gibt zwei Textstufen: 100 % und 72 %. Mit den Grenzen oben hält auch die schwächere auf jeder Scheibe und in jedem Zustand mindestens 4,5:1. 50 % ist nur für inaktive Lyrics-Zeilen erlaubt, 45 % nur für Deaktiviertes.
+- Es gibt zwei Textstufen: 100 % und 72 %. Mit den Grenzen oben hält auch die schwächere auf jeder Scheibe und in jedem Zustand mindestens 4,5:1. 64 % gilt für inaktive Lyrics-Zeilen (85 % unter der Maus) und hält ebenfalls 4,5:1. 45 % ist nur für Deaktiviertes erlaubt.
 - Direkt auf dem Lichtfeld, etwa in der Titelleiste, steht Text immer mit 100 %.
 - Flächen: Hover Weiß 7 %, ausgewählt 9 %, gedrückt 12 %. Eingabefelder Schwarz 28 %.
 - Fehler bekommen keine eigene Farbe, Symbol und klarer Text genügen.
@@ -86,8 +88,30 @@ Anhang A enthält den fertigen Shader. Er läuft in egui 0.38 über OpenGL (unte
 - **Scheibe:** lässt 35 % des Lichts durch, die große Lyrics-Scheibe 50 %. An der Kante wird sie auf 10 Punkten etwas heller, oben sitzt eine feine helle Linie.
 - **Mauslicht:** Der Zeiger ist eine zweite, kleine Lampe. Er lässt nur Glaskanten im Umkreis von rund 90 Punkten aufleuchten, nie die Fläche. Ohne Fensterfokus ist es aus.
 - **Kein Backdrop-Blur:** Das Lichtfeld ist schon weich. Ein Weichzeichner würde nichts verändern und nur Speicher kosten.
-- **Menüs, Tooltips und Farbfeld:** deckend, Grundton auf L 0,20 angehoben, Radius 8, ein weicher Schatten. Nur sie haben Schatten.
-- **Durchsicht:** Windows-Acrylic über `window-vibrancy`, 15 % im Lichtfeld, durch die Scheiben entsprechend weniger. Ruckelt das Fenster dabei, lass es weg. Das Glas funktioniert auch ohne.
+- **Menüs, Tooltips und Farbfeld:** deckend, Grundton auf L 0,20 angehoben, Radius 8, ein weicher Schatten und eine Kante aus Weiß 10 %. Nur sie und das Cover der Ruheansicht haben Schatten.
+- **Durchsicht:** fünf Stufen, jede verändert das ganze Glas gemeinsam (`style::LOOKS`).
+
+| Stufe | Lichtfeld | Scheiben | Kantenlicht | Farbkraft |
+|---|---|---|---|---|
+| Aus | 0 % | 0 % | 1,0 | 1,0 |
+| Leicht | 15 % | 5 % | 1,0 | 1,0 |
+| **Mittel** (Voreinstellung) | 42 % | 24 % | 1,4 | 1,15 |
+| Stark | 70 % | 48 % | 1,9 | 1,3 |
+| Sehr stark | 96 % | 76 % | 2,6 | 1,5 |
+
+- **Hinter Text ist das Glas dichter:** 90 % deckend und dunkler, mit einem Rand, der auf 48 Punkten ausläuft. Alles Lesbare geht durch `widgets::put` oder `widgets::glyph`, die melden ihre Fläche selbst. Wer Text anders zeichnet, verliert die Lesbarkeit. Listen bekommen dazu eine leichte durchgehende Tönung (30 %).
+- **Ohne Fokus:** Windows macht aus Acryl eine graue Fläche, sobald ein Fenster inaktiv wird. `win::acrylic` meldet Windows deshalb immer einen aktiven Rahmen. Acryl staucht die Helligkeit des Desktops auf 54 bis 146 von 255 und lässt seine Farben stehen.
+- Sind die Transparenzeffekte in Windows aus, gilt „Aus“.
+
+### Ruheansicht
+
+Ist das Fenster zu sehen, aber ein anderes Programm vorn, bleibt nach 3 Sekunden (einstellbar: 3, 10, 30) nur das Cover.
+
+- Es wächst in 500 ms vom Player in die Mitte, 60 % der kleineren Fensterseite, unbeschnitten. Zurück geht es in 250 ms. Der Klick, der das Fenster holt, löst nichts aus.
+- Es schwebt um 6 Punkte, eine Runde dauert 6 Sekunden. Links und rechts liegt Licht in den Farben des Covers, das auf die Werte der Soundbar hört: Anstieg mindestens 80 ms, Abfall mindestens 400 ms. Es leuchtet, es blitzt nicht.
+- Darunter Titel und Künstler, sonst nichts. Bei Pause steht alles still, das Licht ist schwach.
+- Höchstens 30 Bilder pro Sekunde. Verdeckt oder minimiert wird nichts gezeichnet. Ohne Titel bleibt die normale Ansicht, ohne Windows-Animationen gibt es nur das Cover.
+- Die Durchsicht ist hier um ein Drittel geringer, damit das Coverlicht gegen den Desktop besteht.
 
 ### Soundbar, das Markenzeichen
 
@@ -116,12 +140,12 @@ y(x)  = 11 Punkte · h(vor d/480 Sekunden) · e^(−d/280),     d = |x − Abspi
 - Die Linie ist 3 Punkte stark, bei Hover 5. Der Abspielkopf ist ein heller Strich, 3 × 14, kein Kreis.
 - Die Trefferfläche ist 20 Punkte hoch. Hover zeigt die Zeit an der Mausposition, Klick springt, Ziehen springt erst beim Loslassen, das Mausrad springt um 5 s.
 - Bei Pause und beim Ziehen beruhigt sich die Linie in 400 ms zu einer geraden Linie.
-- Außer Soundbar und Lichtfeld reagiert nichts auf die Musik.
+- In der normalen Ansicht reagiert außer Soundbar und Lichtfeld nichts auf die Musik.
 
 ### Lyrics
 
 - **Kompakt** stehen sie in „Läuft gerade“. **Groß** öffnen sie sich über das Mikrofon-Symbol oder `L`: Inhalt und „Läuft gerade“ verschmelzen dann zu einer Scheibe.
-- Die aktive Zeile hat 100 %, alle anderen 50 %, oben und unten laufen sie aus. Sie steht bei 40 % der Höhe, linksbündig.
+- Die aktive Zeile hat 100 %, alle anderen 64 %, oben und unten laufen sie aus. Sie steht bei 40 % der Höhe, linksbündig.
 - Animiert werden nur Deckkraft und Position, nie die Schriftgröße. Sonst springt der Umbruch, und der Schrift-Atlas wächst im RAM.
 - Ein Klick auf eine Zeile springt dorthin. Scrollt man selbst, pausiert das Mitlaufen, und der Knopf „Zur aktuellen Zeile“ holt es zurück.
 - Ohne Zeitstempel ist es ruhiger Text zum Scrollen. Wort für Wort gibt LRCLIB nicht her, täusch es nicht vor.
@@ -129,7 +153,7 @@ y(x)  = 11 Punkte · h(vor d/480 Sekunden) · e^(−d/280),     d = |x − Abspi
 
 ### Cover
 
-Cover werden nie beschnitten, weichgezeichnet, verzerrt, animiert oder überdeckt. Das verlangen Spotifys Gestaltungsregeln, und es sieht besser aus. Radius 4, ab 100 Punkten Kantenlänge 8. Der Play-Knopf erscheint bei Hover in der Nummernspalte oder neben dem Titel, nicht auf dem Cover. „Läuft gerade“ zeigt unten das unveränderte weiße Spotify-Logo (mindestens 70 px breit; in den Referenzbildern fehlt es) und den Link „In Spotify öffnen“.
+Cover werden nie beschnitten, weichgezeichnet, verzerrt oder überdeckt. Bewegen dürfen sie sich nur in der Ruheansicht. Das verlangen Spotifys Gestaltungsregeln, und es sieht besser aus. Radius 4, ab 100 Punkten Kantenlänge 8. Der Play-Knopf erscheint bei Hover in der Nummernspalte oder neben dem Titel, nicht auf dem Cover. „Läuft gerade“ zeigt unten das unveränderte weiße Spotify-Logo (mindestens 70 px breit; in den Referenzbildern fehlt es) und den Link „In Spotify öffnen“.
 
 ### Schrift
 
@@ -146,18 +170,18 @@ Segoe UI Variable, die Systemschrift von Windows 11: muss nicht mitgeliefert wer
 | 13 / 18 | 400 | zweite Zeile |
 | 12 / 16 | 400 | Zeiten, Quellenangaben |
 
-Andere Größen gibt es nicht. Ziffern in Zeiten müssen gleich breit stehen, sonst zittert die Anzeige. Symbole: Phosphor über `egui-phosphor`, „regular“ für aus, „fill“ für an.
+Andere Größen gibt es nicht. Ziffern in Zeiten müssen gleich breit stehen, sonst zittert die Anzeige. Symbole: Phosphor über `egui-phosphor`, „regular“ für aus, „fill“ für an. Im Player steht ein eingeschaltetes Symbol stattdessen dunkel auf einer Akzentfläche, bei allen Knöpfen gleich.
 
 ### Bewegung
 
 | Auslöser | Was passiert | Dauer |
 |---|---|---|
 | Neuer Titel, Farben vom Cover | Die neue Farbe breitet sich vom Cover im Player über das Fenster aus | 900 ms, sanft auslaufend |
-| Farbe von Hand geändert | Das ganze Fenster blendet direkt um | 250 ms |
+| Farbe von Hand geändert | Das ganze Fenster blendet direkt um, ebenso bei neuer Durchsicht | 200 ms |
 | Maus bewegt sich | Mauslicht folgt mit 80 ms, das Lichtfeld mit 600 ms Verzögerung | laufend |
-| Zeile unter der Maus | Fläche erscheint, verschwindet | 90 ms, 160 ms |
-| Scheibe öffnet sich | gleitet 24 Punkte ein | Feder, rund 260 ms |
-| Neue Lyrics-Zeile | wird hell, die Spalte rückt nach | 220 ms, Feder 350 ms |
+| Zeile unter der Maus | Fläche erscheint, verschwindet | 120 ms, 160 ms |
+| Scheibe öffnet sich | gleitet 24 Punkte ein | 200 ms |
+| Neue Lyrics-Zeile | wird hell, die Spalte rückt nach | 200 ms, Feder 350 ms |
 
 Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Soundbar still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
 

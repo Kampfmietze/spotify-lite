@@ -37,7 +37,7 @@ pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     widgets::text_tip(ui, Id::unique("now-title"), pos2(x, y), &t.name, style::SECTION, 1.0, w - 40.0);
     let saved = store.saved.contains(&t.uri());
     let i = Icon::new(icon::HEART, if saved { text::UNLIKE } else { text::LIKE }).on(saved);
-    if widgets::icon_button(ui, Id::unique("now-heart"), square(pos2(x + w - 14.0, y + 22.0), 36.0), &i, cx.accent)
+    if widgets::icon_button(ui, Id::unique("now-heart"), square(pos2(x + w - 10.0, y + 22.0), 36.0), &i, cx.accent)
         .clicked()
     {
         cx.act(Action::SetSaved(vec![t.uri()], !saved));
@@ -163,7 +163,7 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
                         let r = Rect::from_min_size(pos2(a.left(), y), vec2(a.width(), g.size().y.max(t.line)));
                         if r.intersects(a.view) {
                             widgets::scoped(ui, Id::unique(("plain-line", i)), r, |ui| {
-                                ui.painter().galley(r.min, g, c)
+                                widgets::put(ui.painter(), r.min, g, c)
                             });
                         }
                         y = r.bottom();
@@ -262,15 +262,15 @@ fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx:
                 cx.act(Action::Seek(u64::from(lines[i].at_ms)));
                 cx.view.lyrics.free = false;
             }
-            let idle = if resp.hovered() || resp.has_focus() { style::TEXT_DIM } else { style::TEXT_LYRIC_IDLE };
+            let idle =
+                if resp.hovered() || resp.has_focus() { style::TEXT_LYRIC_HOVER } else { style::TEXT_LYRIC_IDLE };
             let a = idle + (1.0 - idle) * on;
-            let mut p = ui.painter().clone();
-            p.multiply_opacity(a);
-            p.galley(r.min, g, widgets::ink(1.0));
+            widgets::put_faded(ui.painter(), r.min, g, a);
             widgets::focus_ring(ui, &resp, r.expand(4.0), 4.0, cx.accent);
         }
         // In flachen Fenstern kürzer, sonst träfe es die aktive Zeile.
         let h = style::FADE.min(body.height() * 0.2);
+        widgets::veil_block(ui.painter(), body);
         widgets::fade_edges(ui, body.expand2(vec2(8.0, 0.0)), h, h);
     });
     if free && act.is_some() {

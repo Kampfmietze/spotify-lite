@@ -3,7 +3,7 @@ use crate::{
     Cx, DialogKind, frame, icon,
     widgets::{self, Icon, ink, square, white},
 };
-use egui::{Id, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Id, Rect, Response, Sense, Ui, pos2, vec2};
 use lite_core::{Action, Context, Item, Kind, Load, Route, Uri, style, text};
 
 pub fn route_of(uri: Uri) -> Route {
@@ -32,7 +32,7 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
             frame::open_dialog(cx, DialogKind::NewPlaylist(Vec::new()), String::new());
         }
         top += 40.0;
-        let f = Rect::from_min_size(pos2(pane.left() + 12.0, top), vec2(pane.width() - 24.0, 32.0));
+        let f = Rect::from_min_size(pos2(pane.left() + 16.0, top), vec2(pane.width() - 32.0, 32.0));
         let mut s = std::mem::take(&mut cx.view.lib_filter);
         widgets::field(
             ui,
@@ -80,13 +80,13 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
             return;
         }
         _ => {
-            for i in 0..6 {
-                let y = list.top() + i as f32 * style::LIBRARY_ROW_H + 8.0;
-                ui.painter().rect_filled(
-                    Rect::from_min_size(pos2(list.left() + 16.0, y), Vec2::splat(40.0)),
-                    4.0,
-                    white(0.04),
-                );
+            let mut p = ui.painter().with_clip_rect(list.shrink(1.0));
+            let n = (list.height() / style::LIBRARY_ROW_H).ceil().max(0.0) as usize;
+            for i in 0..n {
+                p.set_opacity(ui.painter().opacity() * (1.0 - i as f32 / n as f32));
+                let y = list.top() + (i as f32 + 0.5) * style::LIBRARY_ROW_H;
+                let x = if narrow { list.center().x } else { list.left() + 36.0 };
+                widgets::loading_row(&p, square(pos2(x, y), 40.0), if narrow { 0.0 } else { 170.0 }, i);
             }
             return;
         }
@@ -113,6 +113,7 @@ pub fn show(ui: &mut Ui, pane: Rect, narrow: bool, cx: &mut Cx<'_>) {
     }
     let h = style::LIBRARY_ROW_H;
     widgets::scroll(ui, Id::unique("lib"), list, items.len() as f32 * h + 8.0, |ui, a| {
+        crate::tracks::block(ui, a, a.top, h, items.len());
         for i in a.rows(a.top, h, items.len()) {
             let r = Rect::from_min_size(pos2(a.left(), a.top + i as f32 * h), vec2(a.width(), h));
             let id = Id::unique("lib-row").with(items[i].map(|x| x.uri));
@@ -164,7 +165,7 @@ fn row(ui: &mut Ui, id: Id, r: Rect, item: Option<&Item>, narrow: bool, cx: &mut
         // Läuft diese Liste gerade, steht ein Lautsprecher daneben.
         let (t, w) = if current { (style::BODY_STRONG, w - 24.0) } else { (style::BODY, w) };
         if current {
-            let at = pos2(inner.right() - 18.0, r.center().y);
+            let at = pos2(inner.right() - 20.0, r.center().y);
             widgets::glyph(ui.painter(), at, icon::SPEAKER_HIGH, 16.0, true, cx.accent);
         }
         let (nr, cut) = widgets::text_col(ui.painter(), pos2(x, y), name, t, ink(1.0), w);

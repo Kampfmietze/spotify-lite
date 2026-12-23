@@ -6,7 +6,7 @@ use crate::{
 use egui::{
     Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use lite_core::{Action, CalmLight, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, color, style, text};
+use lite_core::{Action, CalmLight, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, SeeThrough, color, style, text};
 
 const PAD: f32 = 16.0;
 
@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let combos = PRESETS.len() + store.settings.colors.saved.len();
     // Kopf mit Titel und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
     let head = 48.0 + 28.0 + style::S8;
-    let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 308.0 } else { 180.0 } + CALM_H;
+    let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 324.0 } else { 196.0 } + CALM_H;
     let h = head + body;
     let w = style::COLOR_PANEL_W;
     let top = l.window.top() + style::TITLEBAR_H;
@@ -27,8 +27,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         |ui| {
             ui.multiply_opacity(cx.view.opacity);
             ui.allocate_rect(r, Sense::click());
-            ui.painter().add(ui.visuals().popup_shadow.as_shape(r, style::POPUP_RADIUS));
-            ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&store.palette));
+            widgets::popup(ui.painter(), r, style::POPUP_RADIUS, &store.palette);
             widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::COLORS, style::PANE_TITLE, 1.0, 200.0);
             let x = square(pos2(r.right() - 26.0, r.top() + 26.0), 32.0);
             if widgets::icon_button(
@@ -61,10 +60,18 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                     cover_mode(ui, r, y, &mut s, cx)
                 }
                 // Durchsicht gilt in beiden Modi
-                let at = pos2(r.left() + PAD, a.top + body - CALM_H - 44.0);
-                let on = store.settings.see_through;
-                if toggle(ui, Id::unique("see-through"), at, w - 2.0 * PAD, text::SEE_THROUGH, on, cx) {
-                    cx.act(Action::SetSeeThrough(!on));
+                let at = pos2(r.left() + PAD, a.top + body - CALM_H - 60.0);
+                let levels = [
+                    (text::LEVEL_OFF, SeeThrough::Off),
+                    (text::LEVEL_SOFT, SeeThrough::Soft),
+                    (text::LEVEL_MEDIUM, SeeThrough::Medium),
+                    (text::LEVEL_STRONG, SeeThrough::Strong),
+                    (text::LEVEL_MAX, SeeThrough::Max),
+                ];
+                widgets::text(ui.painter(), at, text::SEE_THROUGH, style::SMALL, style::TEXT_DIM, 200.0);
+                let now = store.settings.see_through;
+                if let Some(l) = chips(ui, "see-through", at + vec2(-8.0, 20.0), &levels, now, true, cx) {
+                    cx.act(Action::SetSeeThrough(l));
                 }
                 calm(ui, r, a.top + body - CALM_H, cx);
             });
@@ -128,7 +135,19 @@ fn choice<T: Copy + PartialEq>(
 ) -> Option<T> {
     let alpha = if enabled { style::TEXT_DIM } else { style::TEXT_DISABLED };
     widgets::text(ui.painter(), pos2(at.x, at.y + 5.0), label, style::SMALL, alpha, 96.0);
-    let mut x = at.x + 92.0;
+    chips(ui, id, at + vec2(92.0, 0.0), all, now, enabled, cx)
+}
+/// Ein Wert aus wenigen, nebeneinander
+fn chips<T: Copy + PartialEq>(
+    ui: &Ui,
+    id: &str,
+    at: egui::Pos2,
+    all: &[(&str, T)],
+    now: T,
+    enabled: bool,
+    cx: &Cx<'_>,
+) -> Option<T> {
+    let mut x = at.x;
     let mut new = None;
     for (name, v) in all {
         let r = widgets::chip(ui, Id::unique((id, *name)), pos2(x, at.y), name, *v == now && enabled, cx);

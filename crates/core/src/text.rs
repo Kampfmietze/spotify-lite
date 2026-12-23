@@ -21,10 +21,12 @@ texts! {
     DELETE_PLAYLIST_ASK = "Playlist aus deiner Bibliothek löschen?";
     RECENT = "Zuletzt gehört"; TOP_ARTISTS = "Deine Künstler"; TOP_TRACKS = "Deine Titel";
     EMPTY_LIBRARY = "Hier stehen deine Playlists, Alben und Künstler, sobald du welche gespeichert hast.";
-    EMPTY_FILTER = "Nichts in deiner Bibliothek passt dazu."; EMPTY_LIST = "Diese Liste ist noch leer.";
-    EMPTY_LIKED = "Noch keine Lieblingssongs. Das Herz neben einem Titel legt ihn hier ab.";
+    EMPTY_FILTER = "Nichts in deiner Bibliothek passt dazu."; EMPTY_LIST = "Rechtsklick auf einen Titel und „Zu Playlist hinzufügen“, oder zieh ihn links auf die Playlist."; EMPTY_LIST_TITLE = "Noch keine Titel";
+    EMPTY_LIKED = "Das Herz neben einem Titel legt ihn hier ab.";
     EMPTY_SEARCH = "Such nach einem Titel, einem Künstler oder einem Album."; EMPTY_QUEUE = "Die Warteschlange ist leer. Rechtsklick auf einen Titel fügt ihn hinzu.";
     EMPTY_HOME = "Hier stehen deine zuletzt gehörten Titel, sobald du etwas gespielt hast.";
+    SEARCH_TITLE = "Suche"; NO_RESULTS_TITLE = "Nichts gefunden"; HOME_TITLE = "Noch nichts gehört"; FAULT_TITLE = "Das hat nicht geklappt";
+    NOT_AVAILABLE_TITLE = "Hier nicht verfügbar";
     NOTHING_PLAYING = "Gerade läuft nichts. Doppelklick auf einen Titel spielt ihn ab.";
     QUEUE_NOTE = "Spotify erlaubt hier nur Anzeigen und Hinzufügen.";
     NO_DEVICES = "Kein Gerät gefunden. Öffne Spotify auf dem Gerät, dann erscheint es hier."; THIS_DEVICE = "Dieser Rechner"; REFRESH = "Aktualisieren";
@@ -35,10 +37,10 @@ texts! {
     LYRICS_FOLLOW = "Zur aktuellen Zeile"; LYRICS_BIG = "Lyrics groß zeigen";
     COLORS_COVER = "Vom Cover"; COLORS_OWN = "Eigene"; INTENSITY = "Intensität"; HUE = "Farbton"; SATURATION = "Sättigung";
     LIGHT_1 = "Licht 1"; LIGHT_2 = "Licht 2"; LIGHT_3 = "Licht 3"; ACCENT = "Akzent"; ACCENT_FROM_COVER = "Akzent vom Cover";
-    TAKE_FROM_COVER = "Vom Cover übernehmen"; COMBO_NAME = "Name der Kombination"; SEE_THROUGH = "Durchsicht zum Desktop";
+    TAKE_FROM_COVER = "Vom Cover übernehmen"; COMBO_NAME = "Name der Kombination"; SEE_THROUGH = "Durchsicht";
     CALM = "Ruheansicht"; CALM_HINT = "Großes Cover, wenn ein anderes Programm vorn ist"; CALM_WAIT = "Beginnt nach"; CALM_LIGHT = "Licht im Takt";
     CALM_3 = "3 s"; CALM_10 = "10 s"; CALM_30 = "30 s";
-    LEVEL_OFF = "Aus"; LEVEL_SOFT = "Leicht"; LEVEL_NORMAL = "Normal"; LEVEL_STRONG = "Stark";
+    LEVEL_OFF = "Aus"; LEVEL_SOFT = "Leicht"; LEVEL_NORMAL = "Normal"; LEVEL_STRONG = "Stark"; LEVEL_MEDIUM = "Mittel"; LEVEL_MAX = "Sehr stark";
     SIGN_IN = "Anmelden"; SIGN_OUT = "Abmelden"; CONTINUE = "Weiter"; DONE = "Fertig"; COPY = "Kopieren";
     SETUP_TITLE = "Spotify Lite einrichten"; SETUP_1 = "Konto verbinden"; SETUP_2 = "Soloist laden"; SETUP_3 = "Gerät koppeln";
     SETUP_1_TEXT = "Leg im Spotify-Dashboard eine App mit „Web API“ an. Trag die Adresse unten als Redirect-URI ein und füg hier die Client ID ein.";
@@ -86,7 +88,10 @@ pub fn percent(v: u8) -> String {
     format!("{v} %")
 }
 pub fn no_results(q: &str) -> String {
-    format!("Nichts gefunden für „{}“. Prüf die Schreibweise oder such nach weniger Wörtern.", q.trim())
+    format!(
+        "Für „{}“ gibt es bei Spotify keinen Treffer. Prüf die Schreibweise oder such nach weniger Wörtern.",
+        q.trim()
+    )
 }
 pub fn track_count(n: u32) -> String {
     format!("{n} Titel")

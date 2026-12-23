@@ -24,7 +24,6 @@ reqwest.workspace = true
 image = { workspace = true, features = ["png"] }
 memmap2.workspace = true
 souvlaki.workspace = true
-window-vibrancy.workspace = true
 raw-window-handle.workspace = true
 windows-sys.workspace = true
 

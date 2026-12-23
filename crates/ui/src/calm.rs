@@ -134,7 +134,7 @@ fn caption(ui: &mut Ui, f: &Frame<'_>, t: &Track, alpha: f32) {
             [(&*t.name, style::PANE_TITLE, 1.0, 0.0), (&*t.artist_line(), style::SMALL, style::TEXT_DIM, 26.0)]
         {
             let g = widgets::galley(ui.painter(), s, kind, ink(a), width);
-            ui.painter().galley(pos2(center - g.size().x / 2.0, y + dy), g, ink(a));
+            widgets::put(ui.painter(), pos2(center - g.size().x / 2.0, y + dy), g, ink(a));
         }
     });
 }

@@ -1,7 +1,7 @@
 //! B2: Titelleiste, Tasten, Hinweise, Dialoge, Fensterkanten.
 use crate::{
     Cx, Dialog, DialogKind, Layout, icon,
-    widgets::{self, Icon, ink, square, white},
+    widgets::{self, Icon, ink, square},
 };
 use egui::{Align2, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Sense, Ui, ViewportCommand, pos2, vec2};
 use lite_core::{Action, Route, Side, style, text};
@@ -62,7 +62,7 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
     // Suchfeld in der Mitte, weicht den Knöpfen aus
     let w = 380.0_f32.min(bar.width() - 2.0 * 200.0);
-    let field = Rect::from_center_size(pos2(bar.center().x, y), vec2(w, 34.0));
+    let field = Rect::from_center_size(pos2(bar.center().x, y), vec2(w, 32.0));
     let id = Id::unique("search-field");
     let mut q = cx.store.search_query.clone();
     let r = widgets::field(ui, id, field, &mut q, text::SEARCH_HINT, Some(icon::MAGNIFYING_GLASS), false, cx);
@@ -211,7 +211,7 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             let r = Rect::from_min_size(l.window.center() - size / 2.0, size);
             ui.multiply_opacity(cx.view.opacity);
             ui.allocate_rect(r, Sense::click());
-            ui.painter().rect_filled(r, style::POPUP_RADIUS, widgets::popup_fill(&cx.store.palette));
+            widgets::popup(ui.painter(), r, style::POPUP_RADIUS, &cx.store.palette);
             widgets::text(ui.painter(), r.min + vec2(16.0, 14.0), title, style::PANE_TITLE, 1.0, size.x - 32.0);
             let mut submit = false;
             if needs_text {
@@ -285,8 +285,7 @@ pub fn drag_label(ui: &Ui, cx: &Cx<'_>) {
         widgets::galley(&painter, &text::track_count(cx.view.dragging.max(1) as u32), style::SMALL, ink(1.0), 200.0);
     let at: Pos2 = p + vec2(14.0, 10.0);
     let r = Rect::from_min_size(at, g.size() + vec2(16.0, 8.0));
-    painter.rect_filled(r, 6.0, widgets::popup_fill(&cx.store.palette));
-    painter.rect_filled(r, 6.0, white(0.04));
+    widgets::popup(&painter, r, 6.0, &cx.store.palette);
     painter.galley(at + vec2(8.0, 4.0), g, ink(1.0));
 }
 
