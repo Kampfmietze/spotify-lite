@@ -242,6 +242,10 @@ fn record(shared: &Shared, pid: u32, patience: Duration, heard: &mut bool) -> Re
             for sample in bytes[..read as usize * FRAME_BYTES].as_chunks::<4>().0 {
                 if let Some(db) = block.push(f32::from_le_bytes(*sample)) {
                     if db > SILENCE_DB {
+                        if !*heard {
+                            // Erst jetzt gibt es die Sitzung sicher.
+                            let _ = name_session(pid);
+                        }
                         *heard = true;
                         last_sound = last_packet;
                     }

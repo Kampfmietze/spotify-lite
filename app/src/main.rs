@@ -56,6 +56,7 @@ impl App {
             Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
             _ => 0,
         };
+        win::set_icon(hwnd);
         fonts::install(&cc.egui_ctx, false);
         // Strg+Plus würde das Fenster rechnerisch unter die Mindestgröße schieben.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
@@ -336,11 +337,13 @@ fn main() -> eframe::Result {
         }
     }
     let size = args.size.unwrap_or(style::WINDOW);
-    let mut vp = ViewportBuilder::default()
+    let vp = ViewportBuilder::default()
         .with_title(title)
         .with_inner_size(size)
         .with_min_inner_size(style::WINDOW_MIN)
         .with_decorations(false)
+        // Leer: Das Symbol setzt `win::set_icon` selbst, ohne Umrechnen und auch ohne Fokus.
+        .with_icon(egui::IconData::default())
         .with_transparent(args.shot.is_none())
         // Aufnahmen und Messläufe sollen niemandem den Fokus stehlen.
         .with_active(args.shot.is_none() && args.scenario.is_none())
@@ -349,9 +352,6 @@ fn main() -> eframe::Result {
         } else {
             egui::WindowLevel::Normal
         });
-    if let Some(i) = icon() {
-        vp = vp.with_icon(i);
-    }
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: vp,
@@ -360,10 +360,4 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(title, options, Box::new(move |cc| Ok(Box::new(App::new(cc, args)?))))
-}
-/// 64 × 64 genügt für Titelleiste und Alt+Tab; die Taskleiste nimmt das Symbol aus der exe.
-fn icon() -> Option<egui::IconData> {
-    let img = image::load_from_memory(include_bytes!("../assets/logo-64.png")).ok()?.into_rgba8();
-    let (width, height) = img.dimensions();
-    Some(egui::IconData { rgba: img.into_raw(), width, height })
 }

@@ -2,14 +2,16 @@
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, POINT, RECT},
     System::{
+        LibraryLoader::GetModuleHandleW,
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
         Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
     },
+    UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
     UI::Shell::SetCurrentProcessExplicitAppUserModelID,
     UI::WindowsAndMessaging::{
-        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, IsIconic, MB_ICONINFORMATION, MB_OK, MessageBoxW,
-        SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SetForegroundWindow, ShowWindow, SystemParametersInfoW,
-        WindowFromPoint,
+        FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic, LR_SHARED,
+        LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSMICON, SPI_GETCLIENTAREAANIMATION,
+        SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW, WM_SETICON, WindowFromPoint,
     },
 };
 
@@ -23,6 +25,22 @@ const APP_ID: &str = "SpotifyLite.Player";
 pub fn set_app_id() {
     // SAFETY: nullterminierter Puffer, der den Aufruf überlebt
     unsafe { SetCurrentProcessExplicitAppUserModelID(wide(APP_ID).as_ptr()) };
+}
+/// Symbol für Fenster, Taskleiste und Alt+Tab aus der exe, in genau den Größen, die Windows für diese Skalierung
+/// verlangt. Die Nummer 1 vergibt `winresource`.
+pub fn set_icon(hwnd: isize) {
+    let h = hwnd as HWND;
+    // SAFETY: Das Fenster gehört diesem Thread; geteilte Symbole gibt Windows selbst frei.
+    unsafe {
+        let dpi = GetDpiForWindow(h).max(96);
+        for (kind, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+            let px = GetSystemMetricsForDpi(metric, dpi);
+            let icon = LoadImageW(GetModuleHandleW(std::ptr::null()), 1 as _, IMAGE_ICON, px, px, LR_SHARED);
+            if !icon.is_null() {
+                SendMessageW(h, WM_SETICON, kind as usize, icon as isize);
+            }
+        }
+    }
 }
 /// Läuft gerade ein Programm, das diesen Mutex hält?
 pub fn mutex_exists(name: &str) -> bool {
