@@ -108,6 +108,7 @@ Anhang A enthält den fertigen Shader. Er läuft in egui 0.38 über OpenGL (unte
 Ist das Fenster zu sehen, aber ein anderes Programm vorn, bleibt nach 3 Sekunden (einstellbar: 3, 10, 30) nur das Cover.
 
 - Es wächst in 500 ms vom Player in die Mitte, 60 % der kleineren Fensterseite, unbeschnitten. Zurück geht es in 250 ms. Der Klick, der das Fenster holt, löst nichts aus.
+- Bewegt sich die Maus über dem großen Cover, kommt die normale Ansicht ohne Klick und bleibt, bis die Maus das Fenster verlässt. Dann beginnt die Wartezeit neu. Eine liegende Maus zählt nicht.
 - Es schwebt um 6 Punkte, eine Runde dauert 6 Sekunden. Links und rechts liegt Licht in den Farben des Covers, das auf die Werte der Soundbar hört: Anstieg mindestens 80 ms, Abfall mindestens 400 ms. Es leuchtet, es blitzt nicht.
 - Darunter Titel und Künstler, sonst nichts. Bei Pause steht alles still, das Licht ist schwach.
 - Höchstens 30 Bilder pro Sekunde. Verdeckt oder minimiert wird nichts gezeichnet. Ohne Titel bleibt die normale Ansicht, ohne Windows-Animationen gibt es nur das Cover.

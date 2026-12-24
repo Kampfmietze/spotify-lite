@@ -333,6 +333,7 @@ impl eframe::App for App {
         let l = lite_ui::layout(&ctx, window, store);
         let calm = self.calm.eased();
         let cover = lite_ui::calm::rect(window, l.cover, calm, self.calm.lift());
+        self.calm.cover = Some(cover);
         let light = {
             // Die Lautstärke steckt schon im Ausschlag der Soundbar und soll das Licht nicht dämpfen.
             let beat = store.hist[0].max(0.0) / (0.4 + 0.6 * f32::from(store.playback.volume) / 100.0);

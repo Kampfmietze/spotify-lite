@@ -125,6 +125,8 @@ impl Api {
             | ApiCmd::Home
             | ApiCmd::Tracks { .. }
             | ApiCmd::Artist(_)
+            | ApiCmd::Searched
+            | ApiCmd::KeepSearched(_)
             | ApiCmd::Devices
             | ApiCmd::CheckSaved(_) => drop(self.rt.spawn(job.run(cmd))),
         }

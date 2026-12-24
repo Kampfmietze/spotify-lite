@@ -2,7 +2,7 @@
 //!
 //! Hier steht, wann sie kommt und geht, wie weit sie ist und wie hell das Licht leuchtet. Gezeichnet wird in
 //! `lite_ui::calm` und im Glas-Shader.
-use egui::{Event as Ev, Id};
+use egui::{Event as Ev, Id, Pos2, Rect};
 use lite_core::{CalmLight, CalmSettings, Oklab, Palette, style};
 use std::time::{Duration, Instant};
 
@@ -31,11 +31,19 @@ pub struct Calm {
     /// Verschluckte Tasten, deren Loslassen noch kommt
     held: u8,
     pointer: Option<Ev>,
+    /// Die Maus zeigt auf das Fenster: normale Ansicht, bis sie es verlässt.
+    hover: bool,
+    /// Letzte Stelle der Maus im Fenster
+    seen: Option<Pos2>,
+    /// Wo das Cover zuletzt lag
+    pub cover: Option<Rect>,
 }
 
 impl Calm {
     pub fn step(&mut self, set: &CalmSettings, n: &Now) {
-        if n.focused || !set.on || !n.song {
+        // Nach dem Wechsel zu einem anderen Programm liegt die Maus oft noch hier. Erst eine Bewegung zählt.
+        self.hover &= !n.focused;
+        if n.focused || self.hover || !set.on || !n.song {
             self.lost = None;
             self.resting = false;
         } else {
@@ -84,9 +92,28 @@ impl Calm {
         Some(wait.saturating_sub(now.duration_since(since)).as_secs_f32())
     }
 
+    /// Bewegt sich die Maus über dem großen Cover, kommt die normale Ansicht auch ohne Klick. Danach und solange die
+    /// Ruheansicht noch nicht da ist, hält jede Bewegung im Fenster sie fest.
+    fn watch(&mut self, events: &[Ev]) {
+        for e in events {
+            match e {
+                Ev::PointerMoved(p) => {
+                    // Die erste Meldung kann auch vom Fenster stammen, das unter einer ruhenden Maus auftaucht.
+                    let moved = self.seen.replace(*p).is_some_and(|old| old != *p);
+                    self.hover |= moved && (!self.visible() || self.cover.is_some_and(|c| c.contains(*p)));
+                }
+                Ev::PointerGone => {
+                    self.seen = None;
+                    self.hover = false;
+                }
+                _ => {}
+            }
+        }
+    }
     /// Der Klick, der das Fenster zurückholt, soll nichts auslösen: Solange die Ansicht zu sehen ist, kommt von der
     /// Maus nichts durch. Eine hier gedrückte Taste gehört bis zum Loslassen dazu.
     pub fn filter(&mut self, raw: &mut egui::RawInput) {
+        self.watch(&raw.events);
         if !self.visible() && self.held == 0 {
             if let Some(p) = self.pointer.take()
                 && !raw.events.iter().any(|e| matches!(e, Ev::PointerMoved(_) | Ev::PointerGone))
@@ -273,6 +300,48 @@ mod tests {
         let mut c = raw(vec![click(true)]);
         r.calm.filter(&mut c);
         assert_eq!(c.events, [Ev::PointerMoved(pos2(5.0, 5.0)), click(true)]);
+    }
+    fn mouse(r: &mut Run, x: f32, y: f32) {
+        r.calm.filter(&mut raw(vec![Ev::PointerMoved(pos2(x, y))]));
+    }
+    #[test]
+    fn maus_ueber_dem_cover_holt_die_normale_ansicht_ohne_klick() {
+        let mut r = Run::new();
+        r.calm.cover = Some(Rect::from_min_max(pos2(100.0, 100.0), pos2(200.0, 200.0)));
+        r.go(false, 4.0);
+        mouse(&mut r, 10.0, 10.0);
+        mouse(&mut r, 20.0, 20.0);
+        r.go(false, 0.5);
+        assert_eq!(r.calm.eased(), 1.0, "neben dem Cover bleibt die Ruheansicht");
+        mouse(&mut r, 150.0, 150.0);
+        r.go(false, 0.3);
+        assert!(!r.calm.visible());
+        // Das Cover ist weg, die Maus darf überall hin und auch stillstehen.
+        mouse(&mut r, 20.0, 20.0);
+        r.go(false, 10.0);
+        assert!(!r.calm.visible());
+        // Erst wenn sie das Fenster verlässt, beginnt die Wartezeit neu.
+        r.calm.filter(&mut raw(vec![Ev::PointerGone]));
+        r.go(false, 2.9);
+        assert!(!r.calm.visible());
+        r.go(false, 0.7);
+        assert_eq!(r.calm.eased(), 1.0);
+    }
+    #[test]
+    fn eine_ruhende_maus_haelt_nichts_auf() {
+        let mut r = Run::new();
+        r.calm.cover = Some(Rect::from_min_max(pos2(100.0, 100.0), pos2(200.0, 200.0)));
+        mouse(&mut r, 150.0, 140.0);
+        mouse(&mut r, 150.0, 150.0);
+        r.go(true, 1.0);
+        r.go(false, 4.0);
+        assert_eq!(r.calm.eased(), 1.0, "das Cover wächst unter der liegenden Maus");
+        mouse(&mut r, 150.0, 150.0);
+        r.go(false, 0.5);
+        assert_eq!(r.calm.eased(), 1.0, "gleiche Stelle ist keine Bewegung");
+        mouse(&mut r, 151.0, 150.0);
+        r.go(false, 0.3);
+        assert!(!r.calm.visible());
     }
     /// 10 bis 90 % des Wegs, bei 30 Bildern je Sekunde
     #[test]

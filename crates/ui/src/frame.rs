@@ -69,8 +69,8 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     if r.changed() {
         cx.act(Action::SearchText(q));
     }
-    if r.clicked() && cx.store.route != Route::Search {
-        cx.act(Action::Go(Route::Search));
+    if r.clicked() {
+        cx.act(Action::FocusSearch);
     }
     if std::mem::take(&mut cx.view.focus_search) {
         r.request_focus();

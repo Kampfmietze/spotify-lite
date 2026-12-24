@@ -11,6 +11,19 @@ use lite_core::{Action, Load, style, text};
 
 const SECTION: f32 = 26.0 + style::S12;
 
+/// Ohne Suchtext: die Titel, die zuletzt aus der Suche gespielt wurden
+fn searched(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
+    let t = &cx.store.searched;
+    let height = style::S24 + SECTION + t.len() as f32 * style::ROW_H + style::S24;
+    widgets::scroll(ui, Id::unique("searched-page"), pane, height, |ui, a| {
+        let y = a.top + style::S24;
+        section(ui, a, pos2(a.left() + style::S24, y), text::SEARCHED);
+        let key = Id::unique("searched-tracks");
+        let l = List { key, tracks: t, context: None, covers: true, album: true, playlist: None };
+        tracks::rows(ui, a, y + SECTION, &l, cx);
+    });
+}
+
 pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let store = cx.store;
     let at = pane.min + Vec2::splat(style::S24);
@@ -18,6 +31,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         Load::Ready(r) => r,
         Load::Failed(f) => return tracks::placeholder(ui, pane, Some(f), None, cx),
         Load::Loading => return tracks::loading(ui, pane, false),
+        Load::Idle if !store.searched.is_empty() => return searched(ui, pane, cx),
         Load::Idle => {
             let w = pane.width() - 48.0;
             widgets::blank_page(ui, at, w, icon::MAGNIFYING_GLASS, text::SEARCH_TITLE, text::EMPTY_SEARCH);

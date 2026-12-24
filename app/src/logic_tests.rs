@@ -114,6 +114,48 @@ fn new_sign_in_reloads_stuck_pages() {
     assert!(shown(&l, c) > 0);
 }
 #[test]
+fn songs_played_from_search_are_remembered() {
+    let mut l = logic();
+    l.act(Action::FocusSearch);
+    l.store.searched.clear();
+    let find = |l: &mut Logic, n: usize| {
+        l.act(Action::SearchText(demo::track(n).name.to_string()));
+        l.search_due = Some(Instant::now());
+        l.tick();
+        l.store.search.ready().map(|r| r.tracks.iter().map(|t| t.uri()).collect::<Vec<_>>()).unwrap_or_default()
+    };
+    let names = |l: &Logic| l.store.searched.iter().map(|t| t.id).collect::<Vec<_>>();
+    let (a, b) = (demo::track(0), demo::track(1));
+    let hits = find(&mut l, 0);
+    assert!(hits.contains(&a.uri()));
+    l.act(Action::PlayTracks(vec![a.uri()]));
+    let _ = find(&mut l, 1);
+    l.act(Action::Enqueue(vec![b.uri()]));
+    assert_eq!(names(&l), [b.id, a.id]);
+    // Noch einmal gespielt: rückt nach vorn, steht aber nur einmal da.
+    let _ = find(&mut l, 0);
+    l.act(Action::PlayTracks(vec![a.uri()]));
+    assert_eq!(names(&l), [a.id, b.id]);
+    // Von anderen Seiten zählt nichts, und die Liste selbst sortiert sich nicht um.
+    l.act(Action::Go(Route::Home));
+    l.act(Action::PlayTracks(vec![b.uri()]));
+    l.act(Action::FocusSearch);
+    assert!(l.store.search_query.is_empty() && l.store.search == Load::Idle);
+    l.act(Action::PlayTracks(vec![b.uri()]));
+    assert_eq!(names(&l), [a.id, b.id]);
+    l.event(Event::Api(ApiEvent::SignedOut(None)));
+    assert!(l.store.searched.is_empty());
+}
+#[test]
+fn empty_search_text_shows_the_start_at_once() {
+    let mut l = logic();
+    l.act(Action::SearchText("le".into()));
+    assert_eq!(l.store.search, Load::Loading);
+    l.act(Action::SearchText(String::new()));
+    assert_eq!(l.store.search, Load::Idle);
+    assert!(l.search_due.is_none());
+}
+#[test]
 fn pairing_has_a_way_back() {
     let mut l = logic();
     l.act(Action::SetupPair);

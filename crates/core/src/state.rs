@@ -57,6 +57,8 @@ pub struct Store {
     pub artists: HashMap<Id, Load<ArtistPage>>,
     pub search_query: String,
     pub search: Load<SearchResults>,
+    /// Titel, die aus Suchtreffern gespielt oder eingereiht wurden, neuester zuerst
+    pub searched: Vec<Arc<Track>>,
     pub saved: HashSet<Uri>,
     pub playback: Playback,
     pub queue: Vec<Arc<Track>>,
@@ -104,6 +106,7 @@ impl Store {
             artists: HashMap::new(),
             search_query: String::new(),
             search: Load::Idle,
+            searched: Vec::new(),
             saved: HashSet::new(),
             playback: Playback::default(),
             queue: Vec::new(),
@@ -143,6 +146,7 @@ pub enum Action {
     /// Sucht verzögert während des Tippens.
     SearchText(String),
     SearchMore,
+    /// Klick ins Suchfeld oder Strg+K. Von einer anderen Seite aus beginnt die Suche leer.
     FocusSearch,
     LoadMore(Context),
     Retry,

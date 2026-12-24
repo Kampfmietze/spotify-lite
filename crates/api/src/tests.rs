@@ -600,6 +600,36 @@ fn startseite_ohne_doppelte() {
 }
 
 #[test]
+fn gesuchte_titel_ueberleben_den_neustart_aber_nicht_das_abmelden() {
+    let mut rig = Rig::new(Some("DAUER-0"), |a| match &*a.path {
+        "/me/top/tracks" => Some(ok(page(&[song(2), song(3)], 0, 20))),
+        "/me/player/recently-played" | "/me/top/artists" => Some(ok(page(&[], 0, 20))),
+        _ => None,
+    })
+    .signed_in();
+    rig.send(ApiCmd::Searched);
+    assert_eq!(rig.next(), ApiEvent::Searched(Vec::new()));
+    rig.send(ApiCmd::Home);
+    let ApiEvent::Home(Ok(home)) = rig.next() else { panic!() };
+    rig.send(ApiCmd::KeepSearched(home.top_tracks.clone()));
+    let kept = |rig: &Rig| {
+        rig.send(ApiCmd::Searched);
+        rig.next()
+    };
+    // Das Schreiben läuft nebenher.
+    let until = Instant::now() + Duration::from_secs(5);
+    while kept(&rig) != ApiEvent::Searched(home.top_tracks.clone()) {
+        assert!(Instant::now() < until);
+    }
+    rig.start(|_| {});
+    let rig = rig.signed_in();
+    assert_eq!(kept(&rig), ApiEvent::Searched(home.top_tracks));
+    rig.send(ApiCmd::SignOut);
+    assert_eq!(rig.next(), ApiEvent::SignedOut(None));
+    assert_eq!(kept(&rig), ApiEvent::Searched(Vec::new()));
+}
+
+#[test]
 fn playlist_mit_lokalen_dateien_und_zwischenspeicher() {
     let snapshot = Arc::new(Mutex::new("s1".to_owned()));
     let current = snapshot.clone();

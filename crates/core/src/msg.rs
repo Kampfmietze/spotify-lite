@@ -76,6 +76,10 @@ pub enum ApiCmd {
         query: Box<str>,
         offset: u32,
     },
+    /// Gemerkte Titel aus früheren Suchen laden
+    Searched,
+    /// … und ablegen, neuester zuerst
+    KeepSearched(Vec<Arc<Track>>),
     Devices,
     Transfer {
         device: Box<str>,
@@ -138,6 +142,8 @@ pub enum ApiEvent {
         offset: u32,
         results: Result<SearchResults, Fault>,
     },
+    /// Zuletzt gesuchte Titel, ersetzt die bisherigen.
+    Searched(Vec<Arc<Track>>),
     Devices(Result<Vec<Device>, Fault>),
     Saved(Vec<(Uri, bool)>),
     PlaylistChanged {

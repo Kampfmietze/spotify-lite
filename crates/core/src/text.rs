@@ -23,9 +23,9 @@ texts! {
     EMPTY_LIBRARY = "Hier stehen deine Playlists, Alben und Künstler, sobald du welche gespeichert hast.";
     EMPTY_FILTER = "Nichts in deiner Bibliothek passt dazu."; EMPTY_LIST = "Rechtsklick auf einen Titel und „Zu Playlist hinzufügen“, oder zieh ihn links auf die Playlist."; EMPTY_LIST_TITLE = "Noch keine Titel";
     EMPTY_LIKED = "Das Herz neben einem Titel legt ihn hier ab.";
-    EMPTY_SEARCH = "Such nach einem Titel, einem Künstler oder einem Album."; EMPTY_QUEUE = "Die Warteschlange ist leer. Rechtsklick auf einen Titel fügt ihn hinzu.";
+    EMPTY_SEARCH = "Such nach einem Titel, einem Künstler oder einem Album. Titel, die du aus der Suche abspielst, stehen danach hier."; EMPTY_QUEUE = "Die Warteschlange ist leer. Rechtsklick auf einen Titel fügt ihn hinzu.";
     EMPTY_HOME = "Hier stehen deine zuletzt gehörten Titel, sobald du etwas gespielt hast.";
-    SEARCH_TITLE = "Suche"; NO_RESULTS_TITLE = "Nichts gefunden"; HOME_TITLE = "Noch nichts gehört"; FAULT_TITLE = "Das hat nicht geklappt";
+    SEARCH_TITLE = "Suche"; SEARCHED = "Zuletzt gesucht"; NO_RESULTS_TITLE = "Nichts gefunden"; HOME_TITLE = "Noch nichts gehört"; FAULT_TITLE = "Das hat nicht geklappt";
     NOT_AVAILABLE_TITLE = "Hier nicht verfügbar";
     NOTHING_PLAYING = "Gerade läuft nichts. Doppelklick auf einen Titel spielt ihn ab.";
     QUEUE_NOTE = "Spotify erlaubt hier nur Anzeigen und Hinzufügen.";

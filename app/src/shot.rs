@@ -96,7 +96,11 @@ impl Args {
                 l.store.search_query = "le".into();
                 l.api(ApiCmd::Search { query: "le".into(), offset: 0 });
             }
-            "suche-leer" => l.act(Action::Go(Route::Search)),
+            "suche-zuletzt" => l.act(Action::FocusSearch),
+            "suche-leer" => {
+                l.act(Action::FocusSearch);
+                l.store.searched.clear();
+            }
             "suche-nichts" => {
                 l.act(Action::Go(Route::Search));
                 l.store.search_query = "Xylophonkeller".into();

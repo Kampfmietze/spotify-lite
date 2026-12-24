@@ -86,6 +86,12 @@ impl Job {
                 let page = self.artist(id).await;
                 self.emit(ApiEvent::Artist { id, page });
             }
+            ApiCmd::Searched => {
+                let old = self.inner.cache.get::<DiskTracks>("searched").await;
+                let tracks = old.map(|(t, _)| t.load(&self.inner.albums)).unwrap_or_default();
+                self.emit(ApiEvent::Searched(tracks));
+            }
+            ApiCmd::KeepSearched(tracks) => self.keep("searched", DiskTracks::new(&tracks)).await,
             ApiCmd::Devices => {
                 let devices = self.devices(true).await;
                 self.emit(ApiEvent::Devices(devices));

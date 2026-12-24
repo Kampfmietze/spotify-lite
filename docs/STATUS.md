@@ -1,6 +1,6 @@
 # Status
 
-## Spotify Lite (Stand 23.12.2026)
+## Spotify Lite (Stand 24.12.2026)
 
 | Punkt | Stand |
 |---|---|
@@ -11,7 +11,9 @@
 | 5 Jams | Soloist hat keine Befehle dafür, siehe `API_STATUS.md`. Offen: gemeinsamer Test mit der Spotify-App |
 | 6 SoundCloud | noch nicht begonnen, erst nach 1 bis 5 |
 
-124 Tests bestehen, 3 sind übersprungen.
+129 Tests bestehen, 3 sind übersprungen.
+
+Neu am 24.12.2026: Ein Klick ins Suchfeld zeigt „Zuletzt gesucht“ (bis zu 20 Titel, die aus Suchtreffern gespielt oder eingereiht wurden; Abmelden löscht sie). Die Maus über dem Cover beendet die Ruheansicht ohne Klick.
 
 ### Messwerte
 Privater Arbeitssatz und CPU über alle Kerne, 1280 × 800, sichtbar, ohne Fokus, `tools/messen.ps1`. Nur die App, ohne Soloist (17 bis 27 MB).

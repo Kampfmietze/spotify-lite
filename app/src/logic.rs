@@ -12,6 +12,8 @@ use std::{
 const PAGES_KEPT: usize = 6;
 /// Mehr Titel auf einmal nimmt Spotify beim Abspielen nicht an.
 const LIKED_MAX: usize = 500;
+/// So viele zuletzt gesuchte Titel bleiben stehen.
+const SEARCHED_MAX: usize = 20;
 
 pub struct Logic {
     pub store: Store,
@@ -83,6 +85,7 @@ impl Logic {
         if l.store.demo {
             l.api(ApiCmd::Library);
             l.api(ApiCmd::Home);
+            l.api(ApiCmd::Searched);
         } else {
             l.begin();
         }
@@ -144,12 +147,7 @@ impl Logic {
         let now = Instant::now();
         let due = |t: &mut Option<Instant>| t.is_some_and(|d| d <= now) && t.take().is_some();
         if due(&mut self.search_due) {
-            let q = self.store.search_query.trim().to_owned();
-            if q.is_empty() {
-                self.store.search = Load::Idle;
-            } else {
-                self.api(ApiCmd::Search { query: q.into(), offset: 0 });
-            }
+            self.api(ApiCmd::Search { query: self.store.search_query.trim().into(), offset: 0 });
         }
         if due(&mut self.volume_due) {
             self.engine(EngineCmd::Volume(self.store.playback.volume));
@@ -200,6 +198,11 @@ impl Logic {
             self.at = self.history.len() - 1;
         }
         self.arrive();
+    }
+    fn clear_search(&mut self) {
+        self.store.search_query.clear();
+        self.store.search = Load::Idle;
+        self.search_due = None;
     }
     fn arrive(&mut self) {
         let r = self.history[self.at].clone();
@@ -343,7 +346,25 @@ impl Logic {
         let pages = s.pages.values().filter_map(Load::ready).flat_map(|p| &p.tracks);
         let home = s.home.ready().into_iter().flat_map(|h| h.recent.iter().chain(&h.top_tracks));
         let found = s.search.ready().into_iter().flat_map(|r| &r.tracks);
-        pages.chain(home).chain(found).chain(&s.queue).find(|t| t.id == u.id).cloned()
+        pages.chain(home).chain(found).chain(&s.searched).chain(&s.queue).find(|t| t.id == u.id).cloned()
+    }
+    /// Merkt sich Titel, die aus Suchtreffern stammen. Aus „Zuletzt gesucht“ selbst gespielt ändert sich nichts,
+    /// sonst spränge die Zeile unter der Maus weg.
+    fn remember_searched(&mut self, uris: &[Uri]) {
+        let Some(r) = self.store.search.ready().filter(|_| self.store.route == Route::Search) else { return };
+        let mut new: Vec<_> = uris.iter().filter_map(|u| r.tracks.iter().find(|t| t.id == u.id).cloned()).collect();
+        if new.is_empty() {
+            return;
+        }
+        let old = std::mem::take(&mut self.store.searched);
+        for t in old {
+            if new.iter().all(|n| n.id != t.id) {
+                new.push(t);
+            }
+        }
+        new.truncate(SEARCHED_MAX);
+        self.store.searched.clone_from(&new);
+        self.api(ApiCmd::KeepSearched(new));
     }
     /// In der Demo gibt es keinen Player, also spielt der nächste Titel der Seite.
     fn demo_step(&mut self, by: isize) {
@@ -379,7 +400,11 @@ impl Logic {
                 }
             }
             Action::FocusSearch => {
-                if self.store.route != Route::Search || self.store.lyrics_big {
+                if self.store.route != Route::Search {
+                    // Frisch beginnen, dann stehen die zuletzt gesuchten Titel da.
+                    self.clear_search();
+                    self.go(Route::Search);
+                } else if self.store.lyrics_big {
                     self.go(Route::Search);
                 }
             }
@@ -388,6 +413,11 @@ impl Logic {
                     self.go(Route::Search);
                 }
                 self.wants_wide_fonts = self.wants_wide_fonts || crate::fonts::needs_wide(&q);
+                if q.trim().is_empty() {
+                    self.clear_search();
+                    self.store.search_query = q;
+                    return;
+                }
                 self.store.search_query = q;
                 if self.store.search.ready().is_none() {
                     self.store.search = Load::Loading;
@@ -448,6 +478,8 @@ impl Logic {
             }
             Action::PlayTracks(v) => {
                 self.loose = None;
+                // Nur der erste: Dahinter stehen die übrigen Treffer, die niemand ausgesucht hat.
+                self.remember_searched(&v[..v.len().min(1)]);
                 if let Some(t) = v.first().and_then(|u| self.known_track(*u)) {
                     self.show_track(t, None);
                 }
@@ -522,6 +554,7 @@ impl Logic {
                 self.engine(EngineCmd::Repeat(r));
             }
             Action::Enqueue(v) => {
+                self.remember_searched(&v);
                 for u in v {
                     if let Some(t) = self.known_track(u).filter(|_| demo) {
                         self.store.queue.push(t);
@@ -1010,6 +1043,7 @@ impl Logic {
         self.store.artists.retain(|_, l| l.ready().is_some());
         self.api(ApiCmd::Library);
         self.api(ApiCmd::Home);
+        self.api(ApiCmd::Searched);
         self.arrive();
     }
     fn api_event(&mut self, e: ApiEvent) {
@@ -1024,6 +1058,11 @@ impl Logic {
                 }
             }
             ApiEvent::SignedOut(f) => {
+                if f.is_none() {
+                    // Selbst abgemeldet: Der Zwischenspeicher ist leer, hier bleibt auch nichts stehen.
+                    self.clear_search();
+                    self.store.searched.clear();
+                }
                 self.store.me = None;
                 self.store.setup_busy = false;
                 self.store.setup = Some(SetupStep::Account);
@@ -1094,6 +1133,11 @@ impl Logic {
                     (_, Err(f), _) => self.notice(text::fault(&f), None),
                     _ => {}
                 }
+            }
+            ApiEvent::Searched(t) => {
+                t.iter().for_each(|t| self.look(t));
+                self.check_saved(&t);
+                self.store.searched = t;
             }
             ApiEvent::Devices(d) => self.store.devices = into_load(d),
             ApiEvent::Saved(v) => {

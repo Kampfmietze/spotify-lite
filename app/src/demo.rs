@@ -214,6 +214,7 @@ pub fn answer(cmd: &ApiCmd) -> Vec<ApiEvent> {
             };
             vec![ApiEvent::Search { query: query.clone(), offset: *offset, results: Ok(r) }]
         }
+        ApiCmd::Searched => vec![ApiEvent::Searched((0..8).map(|n| track(n * 5 + 1)).collect())],
         ApiCmd::Devices => vec![ApiEvent::Devices(Ok(vec![
             Device { id: "1".into(), name: text::APP.into(), kind: "computer".into(), active: true, volume: Some(60) },
             Device {
