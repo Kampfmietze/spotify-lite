@@ -128,7 +128,7 @@ fn songs_played_from_search_are_remembered() {
     let (a, b) = (demo::track(0), demo::track(1));
     let hits = find(&mut l, 0);
     assert!(hits.contains(&a.uri()));
-    l.act(Action::PlayTracks(vec![a.uri()]));
+    l.act(Action::PlaySong(a.uri()));
     let _ = find(&mut l, 1);
     l.act(Action::Enqueue(vec![b.uri()]));
     assert_eq!(names(&l), [b.id, a.id]);
@@ -175,4 +175,30 @@ fn automatic_retry_keeps_position_and_soloist_alone() {
     l.reload();
     assert_eq!(shown(&l, c), n);
     assert!(l.store.setup.is_none(), "lädt ungefragt Soloist");
+}
+#[test]
+fn a_song_from_search_starts_alone_in_soloist() {
+    let u = demo::track(0).uri();
+    let p = |here, repeat| Playback { here, repeat, ..Playback::default() };
+    let play = EngineCmd::Play(Some(u));
+    assert_eq!(song_start(&p(true, Repeat::Off), u), std::slice::from_ref(&play));
+    // „Titel wiederholen“ hat jemand bewusst eingeschaltet.
+    assert_eq!(song_start(&p(true, Repeat::Track), u), std::slice::from_ref(&play));
+    assert_eq!(song_start(&p(false, Repeat::Context), u), [EngineCmd::Repeat(Repeat::Off), EngineCmd::Activate, play]);
+    let mut l = logic();
+    l.store.playback.repeat = Repeat::Context;
+    l.act(Action::PlaySong(u));
+    assert!(l.store.is_current(u.id));
+    assert_eq!(l.store.playback.repeat, Repeat::Off);
+}
+#[test]
+fn queued_songs_stay_before_recommendations() {
+    let mut l = logic();
+    let q = |n: usize| demo::track(n * 7);
+    l.event(Event::Engine(EngineEvent::Queue { tracks: vec![q(1), q(2), q(3)], own: 1 }));
+    assert_eq!((l.store.queue.len(), l.store.queue_own), (3, 1));
+    l.store.demo = true;
+    l.act(Action::Enqueue(vec![q(3).uri()]));
+    assert_eq!(l.store.queue.iter().map(|t| t.id).collect::<Vec<_>>(), [q(1), q(3), q(2), q(3)].map(|t| t.id));
+    assert_eq!(l.store.queue_own, 2);
 }

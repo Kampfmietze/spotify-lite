@@ -115,12 +115,25 @@ pub const T_HOVER_IN: f32 = 0.12;
 pub const T_HOVER_OUT: f32 = 0.16;
 pub const T_PANE: f32 = 0.20;
 pub const PANE_SLIDE: f32 = 24.0;
+/// Seitenwechsel: Die alte Seite geht, die neue kommt aus der Richtung, in die man blättert.
+pub const T_PAGE_OUT: f32 = 0.07;
+pub const T_PAGE_IN: f32 = 0.20;
+pub const PAGE_SLIDE: f32 = 28.0;
 pub const T_LYRIC_FADE: f32 = 0.20;
 pub const T_LYRIC_MOVE: f32 = 0.35;
 pub const T_STRING_REST: f32 = 0.4;
 /// Ruheansicht: hinein, hinaus
 pub const T_CALM_IN: f32 = 0.5;
 pub const T_CALM_OUT: f32 = 0.25;
+/// So lange darf die Musik in der Ruheansicht aussetzen, etwa zwischen zwei Titeln, bevor die normale Ansicht kommt.
+pub const CALM_STOP_S: f32 = 1.0;
+/// Das Cover macht den Lyrics Platz.
+pub const T_CALM_LYRICS: f32 = 0.6;
+/// Rand, Abstand zwischen Cover und Lyrics, größte Breite der Spalte
+pub const CALM_MARGIN: f32 = 64.0;
+pub const CALM_COLUMN_MAX: f32 = 680.0;
+/// So viel vom Licht bleibt auf der Seite, auf der die Lyrics stehen.
+pub const CALM_GLOW_TEXT: f32 = 0.30;
 /// Licht neben dem Cover, als Zeitkonstanten: 10 bis 90 % dauern das 2,2-Fache, also 110 und 480 ms.
 pub const T_GLOW_UP: f32 = 0.05;
 pub const T_GLOW_DOWN: f32 = 0.22;

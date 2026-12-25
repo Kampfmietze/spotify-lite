@@ -4,9 +4,19 @@ $ErrorActionPreference = 'Stop'
 $von = Join-Path $PSScriptRoot '..\target\release\spotify-lite.exe'
 $ziel = Join-Path $env:LOCALAPPDATA 'Programs\Spotify Lite'
 $exe = Join-Path $ziel 'spotify-lite.exe'
-if (Get-Process spotify-lite -ErrorAction SilentlyContinue | Where-Object Path -eq $exe) { throw 'Spotify Lite läuft noch. Bitte zuerst schließen.' }
 New-Item -ItemType Directory -Force $ziel | Out-Null
-Copy-Item $von $exe -Force
+
+# Darf auch laufen, während Spotify Lite offen ist: Windows lässt die Datei eines laufenden Programms umbenennen, nur
+# nicht überschreiben. Das offene Fenster läuft mit der alten Datei weiter, der nächste Start nimmt die neue.
+$neu = Join-Path $ziel 'neu.tmp'
+Copy-Item $von $neu -Force
+# Reste früherer Läufe; was noch läuft, lässt sich nicht löschen und bleibt bis zum nächsten Mal liegen.
+Get-ChildItem $ziel -Filter 'alt-*.tmp' | Remove-Item -Force -ErrorAction SilentlyContinue
+$alt = Join-Path $ziel "alt-$([guid]::NewGuid().ToString('N')).tmp"
+if (Test-Path $exe) { Move-Item $exe $alt }
+try { Move-Item $neu $exe } catch { if (Test-Path $alt) { Move-Item $alt $exe }; throw }
+Remove-Item $alt -Force -ErrorAction SilentlyContinue
+$offen = Test-Path $alt
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Spotify Lite.lnk'
 
 # Die Verknüpfung braucht dieselbe Kennung wie das Programm (APP_ID in app\src\win.rs), sonst kennt die Medienanzeige
@@ -64,3 +74,4 @@ namespace Lite {
 [Lite.Link]::Refresh()
 "Installiert: $exe"
 "Startmenü:  $lnk"
+if ($offen) { 'Spotify Lite ist gerade offen. Die neue Fassung gilt ab dem nächsten Start.' }

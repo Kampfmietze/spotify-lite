@@ -28,6 +28,7 @@ uniform float u_calm;        // 0..1, Ruheansicht: Scheiben und Soundbar weg, Co
 uniform vec4  u_cover;       // Lage des fliegenden Covers
 uniform vec3  u_glow[2];     // Licht links und rechts davon, linear
 uniform float u_shine;       // seine Helligkeit
+uniform float u_dim;         // Anteil rechts, schwächer neben Lyrics
 const vec3 INK = vec3(0.896, 0.905, 0.888);   // #F3F4F2 linear
 
 vec3 oklab_to_linear(vec3 c) {
@@ -127,7 +128,7 @@ void main() {
         float s = max(box(p - vec2(0.0, 0.035*u_cover.w), u_cover, 10.0), 0.0) / u_cover.w;
         float shadow = 0.55 * u_calm * exp(-s*s/0.0075);
         vec2 c = (p - u_cover.xy - 0.5*u_cover.zw) / u_cover.w;
-        vec2 b = vec2(beam(vec2(-c.x, c.y)), beam(c)) * u_shine * u_calm * u_calm;
+        vec2 b = vec2(beam(vec2(-c.x, c.y)), beam(c)*u_dim) * u_shine * u_calm * u_calm;
         v = v*(1.0 - shadow) + u_glow[0]*b.x + u_glow[1]*b.y;
         dense = clamp(shadow + b.x + b.y, 0.0, 1.0);
     }

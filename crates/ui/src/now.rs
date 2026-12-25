@@ -21,6 +21,16 @@ pub fn active(lines: &[LyricLine], ms: u64) -> Option<usize> {
     lines.partition_point(|l| u64::from(l.at_ms) <= ms).checked_sub(1)
 }
 
+/// Kritisch gedämpfte Feder für die Spalte, nach 350 ms praktisch am Ziel
+pub fn spring(y: &mut f32, v: &mut f32, goal: f32, dt: f32) {
+    let w = 5.8 / style::T_LYRIC_MOVE;
+    for _ in 0..4 {
+        let h = dt / 4.0;
+        *v += (w * w * (goal - *y) - 2.0 * w * *v) * h;
+        *y += *v * h;
+    }
+}
+
 pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     let store = cx.store;
     let x = pane.left() + style::S16;
@@ -234,13 +244,7 @@ fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx:
     } else if store.animate && !store.playback.playing() && (goal - v.y).abs() < 0.5 || !store.animate {
         v.y = goal;
     } else {
-        // Kritisch gedämpfte Feder, nach 350 ms praktisch am Ziel
-        let w = 5.8 / style::T_LYRIC_MOVE;
-        for _ in 0..4 {
-            let h = dt / 4.0;
-            v.v += (w * w * (goal - v.y) - 2.0 * w * v.v) * h;
-            v.y += v.v * h;
-        }
+        spring(&mut v.y, &mut v.v, goal, dt);
         if (goal - v.y).abs() > 0.3 {
             ui.ctx().request_repaint();
         }

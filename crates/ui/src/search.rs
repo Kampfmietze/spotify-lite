@@ -19,7 +19,7 @@ fn searched(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         let y = a.top + style::S24;
         section(ui, a, pos2(a.left() + style::S24, y), text::SEARCHED);
         let key = Id::unique("searched-tracks");
-        let l = List { key, tracks: t, context: None, covers: true, album: true, playlist: None };
+        let l = List { key, tracks: t, context: None, alone: true, covers: true, album: true, playlist: None };
         tracks::rows(ui, a, y + SECTION, &l, cx);
     });
 }
@@ -58,6 +58,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 key: Id::unique("search-tracks").with(&store.search_query),
                 tracks: &r.tracks,
                 context: None,
+                alone: true,
                 covers: true,
                 album: true,
                 playlist: None,

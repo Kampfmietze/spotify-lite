@@ -12,6 +12,8 @@ pub struct List<'a> {
     pub tracks: &'a [Arc<Track>],
     /// Abspielen im Kontext, sonst als lose Titel.
     pub context: Option<Context>,
+    /// Nur den gewählten Titel spielen, danach empfiehlt Spotify. Sonst folgt der Rest der Liste.
+    pub alone: bool,
     pub covers: bool,
     pub album: bool,
     /// Eigene Playlist: Titel lassen sich entfernen.
@@ -44,6 +46,8 @@ fn play(l: &List<'_>, i: usize, cx: &mut Cx<'_>) {
     }
     if let Some(c) = l.context {
         cx.act(Action::PlayContext(c, Some(t.uri())));
+    } else if l.alone {
+        cx.act(Action::PlaySong(t.uri()));
     } else {
         cx.act(Action::PlayTracks(l.tracks[i..].iter().filter(|t| t.playable).take(100).map(|t| t.uri()).collect()));
     }
@@ -361,6 +365,7 @@ pub fn page(ui: &mut Ui, pane: Rect, ctx: Context, cx: &mut Cx<'_>) {
         key: Id::unique(("tracks", ctx)),
         tracks: &p.tracks,
         context: Some(ctx),
+        alone: false,
         covers: !is_album,
         album: !is_album,
         playlist: uri.filter(|u| u.kind == Kind::Playlist && p.editable).map(|u| u.id),

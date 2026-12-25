@@ -49,6 +49,7 @@ struct App {
     covered: bool,
     calm: ruhe::Calm,
     songs: lite_ui::calm::Songs,
+    words: lite_ui::calm::Words,
     /// `--ruhe`: für Aufnahmen und Messläufe
     calm_arg: Option<shot::CalmArg>,
     /// Mit `--szenario` ohne Demo: Bilder, Sekunden und hellster Sprung des Lichts in der Ruheansicht
@@ -123,10 +124,17 @@ impl App {
             covered: false,
             calm: ruhe::Calm::default(),
             songs: lite_ui::calm::Songs::default(),
+            words: lite_ui::calm::Words::default(),
             calm_arg: args.calm,
-            calm_log: args.scenario.filter(|_| !args.demo).map(|_| (0, 0.0, 0.0)),
+            calm_log: args
+                .scenario
+                .filter(|_| !args.demo || matches!(args.calm, Some(shot::CalmArg::On)))
+                .map(|_| (0, 0.0, 0.0)),
             shot,
-            scenario: args.scenario.filter(|_| args.demo).map(szenario::Scenario::new),
+            scenario: args
+                .scenario
+                .filter(|_| args.demo)
+                .map(|m| szenario::Scenario::new(m, matches!(args.calm, Some(shot::CalmArg::On)))),
             cleanup: umzug::Cleanup::new(),
             out: Vec::new(),
         })
@@ -193,11 +201,11 @@ impl App {
         let mut set = s.settings.calm;
         match self.calm_arg {
             Some(shot::CalmArg::Off) => set.on = false,
-            Some(shot::CalmArg::At(t)) => return self.calm.freeze(t),
-            None => {}
+            Some(shot::CalmArg::At(t, clock)) => return self.calm.freeze(t, clock),
+            Some(shot::CalmArg::On) => {}
+            // Aufnahmen und der Demo-Messlauf zeigen die normale Ansicht.
+            None => set.on &= self.shot.is_none() && self.scenario.is_none(),
         }
-        // Aufnahmen und der Demo-Messlauf zeigen die normale Ansicht.
-        set.on &= self.shot.is_none() && self.scenario.is_none();
         self.calm.step(
             &set,
             &ruhe::Now {
@@ -205,7 +213,7 @@ impl App {
                 dt,
                 focused,
                 song: s.playback.track.is_some() && s.setup.is_none(),
-                playing: s.playback.playing(),
+                playing: s.playback.on(),
                 animate: s.animate,
             },
         );
@@ -237,7 +245,7 @@ impl App {
         } else if playing || settling || self.glass.animating() || self.calm_moving() {
             // Ohne Animationseffekte steht in der Ruheansicht alles still.
             let still = self.calm.eased() >= 1.0 && !self.logic.store.animate && !self.glass.animating();
-            (!still).then_some(if focused { 1.0 / 60.0 } else { UNFOCUSED_S })
+            (!still).then_some(self.frame_s(focused))
         } else {
             self.calm.due(&self.logic.store.settings.calm, now)
         };
@@ -253,12 +261,18 @@ impl App {
     }
 }
 
-/// Ohne Fokus höchstens 30 Bilder je Sekunde
+/// Ohne Fokus in der Regel höchstens 30 Bilder je Sekunde
 const UNFOCUSED_S: f32 = 1.0 / 30.0;
 
 impl App {
     fn calm_moving(&self) -> bool {
-        self.calm.changing() || self.calm.visible() && (self.calm.glow.settling() || self.songs.changing())
+        self.calm.changing()
+            || self.calm.visible() && (self.calm.glow.settling() || self.songs.changing() || self.words.moving())
+    }
+    /// Ohne Fokus reichen 30 Bilder, außer in der Ruheansicht bewegt sich etwas über größere Strecken.
+    fn frame_s(&self, focused: bool) -> f32 {
+        let gliding = self.calm.changing() || self.calm.visible() && self.words.moving();
+        if focused || gliding { 1.0 / 60.0 } else { UNFOCUSED_S }
     }
 }
 
@@ -304,8 +318,8 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         let focused = ctx.input(|i| i.focused);
         if !focused && self.shot.is_none() {
-            // Auch Mausbewegungen und Ereignisse fordern Bilder an; ohne Fokus bleibt es trotzdem bei 30.
-            let rest = Duration::from_secs_f32(UNFOCUSED_S).saturating_sub(self.last.elapsed());
+            // Auch Mausbewegungen und Ereignisse fordern Bilder an; ohne Fokus bleibt es trotzdem beim Takt.
+            let rest = Duration::from_secs_f32(self.frame_s(false)).saturating_sub(self.last.elapsed());
             std::thread::sleep(rest.saturating_sub(Duration::from_millis(1)));
         }
         let dt = self.last.elapsed().as_secs_f32();
@@ -332,7 +346,11 @@ impl eframe::App for App {
         let store = &self.logic.store;
         let l = lite_ui::layout(&ctx, window, store);
         let calm = self.calm.eased();
-        let cover = lite_ui::calm::rect(window, l.cover, calm, self.calm.lift());
+        self.words.step(store, self.calm.visible() && self.shot.is_none(), dt);
+        let cover = lite_ui::calm::rect(window, l.cover, calm, self.calm.lift(), &self.words);
+        // Beim Schweben spränge Text sonst von Pixel zu Pixel, während das Cover gleitet. Ab 0,6 ist von der normalen
+        // Ansicht nichts mehr zu sehen, vorher bleibt ihre Schrift auf ganzen Pixeln scharf.
+        ctx.options_mut(|o| o.tessellation_options.round_text_to_pixels = calm < 0.6);
         self.calm.cover = Some(cover);
         let light = {
             // Die Lautstärke steckt schon im Ausschlag der Soundbar und soll das Licht nicht dämpfen.
@@ -360,7 +378,11 @@ impl eframe::App for App {
             None => self.clear && self.acrylic,
         };
         let look = if through { store.settings.see_through } else { SeeThrough::Off }.look();
-        let glass_mid = if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS };
+        let glass_mid = ctx.animate_value_with_time(
+            egui::Id::unique("glass-mid"),
+            if store.lyrics_big { style::GLASS_LYRICS } else { style::GLASS },
+            if store.animate { style::T_PANE } else { 0.0 },
+        );
         let mouse = ctx.pointer_hover_pos().filter(|_| focused || self.shot.is_some());
         let scene = Scene {
             rect: window,
@@ -377,6 +399,7 @@ impl eframe::App for App {
                 cover,
                 glow: light.map(|c| c.to_linear().map(|v| v.clamp(0.0, 1.0))),
                 shine: self.calm.glow.level,
+                dim: self.words.dim(),
             }),
             look,
             moving: store.playback.playing() && store.animate && self.shot.is_none(),
@@ -393,8 +416,16 @@ impl eframe::App for App {
         }
         let track = store.playback.track.as_ref();
         if self.calm.visible() {
-            let f = lite_ui::calm::Frame { window, player: l.cover, rect: cover, e: calm, track, dt };
-            lite_ui::calm::show(ui, &f, &mut self.songs, &mut self.textures);
+            let f = lite_ui::calm::Frame {
+                window,
+                player: l.cover,
+                rect: cover,
+                e: calm,
+                track,
+                dt,
+                animate: store.animate,
+            };
+            lite_ui::calm::show(ui, &f, &mut self.songs, &mut self.words, &mut self.textures);
         } else {
             self.songs.follow(track);
             if let Some(t) = track.filter(|_| self.calm.due(&store.settings.calm, self.last).is_some()) {
@@ -480,10 +511,13 @@ fn main() -> eframe::Result {
         } else {
             egui::WindowLevel::Normal
         });
+    // Tests laufen auf einem Nebenbildschirm, der Hauptbildschirm gehört dem Menschen davor.
+    let aside = (args.shot.is_some() || args.scenario.is_some()).then(win::side_screen).flatten();
+    let vp = if let Some(p) = aside { vp.with_position(p) } else { vp };
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: vp,
-        centered: true,
+        centered: aside.is_none(),
         multisampling: 0,
         ..Default::default()
     };

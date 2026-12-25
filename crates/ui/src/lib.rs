@@ -13,6 +13,7 @@ mod search;
 mod setup;
 mod side;
 mod tracks;
+mod turn;
 pub mod widgets;
 
 use egui::{Color32, Context, Id, Pos2, Rect, TextureId, Ui, Vec2, pos2, vec2};
@@ -51,6 +52,8 @@ pub struct View {
     fresh_page: bool,
     page_since: Option<(lite_core::Route, f64)>,
     pub bar_hover: f32,
+    page: turn::Turn<(lite_core::Route, bool)>,
+    side: turn::Turn<lite_core::Side>,
     /// Deckkraft der ganzen Oberfläche beim Wechsel in die Ruheansicht, sonst 1
     pub opacity: f32,
     /// Das Cover ist unterwegs und steht nicht im Player.
@@ -116,6 +119,8 @@ pub struct Layout {
     pub narrow_library: bool,
     /// 0..1: Wie weit ist die rechte Scheibe offen?
     side_t: f32,
+    /// Sie ist offen oder geht gerade auf, nicht zu.
+    side_open: bool,
 }
 
 /// Lage der Scheiben. Die rechte gleitet beim Öffnen herein.
@@ -134,6 +139,7 @@ pub fn layout(ctx: &Context, window: Rect, store: &Store) -> Layout {
             cover: none,
             narrow_library: false,
             side_t: 0.0,
+            side_open: false,
         };
     }
     let player =
@@ -159,7 +165,7 @@ pub fn layout(ctx: &Context, window: Rect, store: &Store) -> Layout {
         (Rect::from_min_max(pos2(left, top), pos2(right, bottom)), none)
     };
     let cover = Rect::from_min_size(player.min + vec2(style::S16, style::S16), Vec2::splat(52.0));
-    Layout { window, library, content, side, player, cover, narrow_library: narrow, side_t: t }
+    Layout { window, library, content, side, player, cover, narrow_library: narrow, side_t: t, side_open: open }
 }
 
 /// Position im Titel 0..1, beim Ziehen die Vorschau.
@@ -185,20 +191,10 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         setup::show(ui, l.content, cx);
     } else {
         library::show(ui, l.library, l.narrow_library, cx);
-        if cx.store.lyrics_big {
-            now::lyrics_big(ui, l.content, cx);
-        } else {
-            content(ui, l.content, cx);
-        }
-        if l.side.is_positive() {
-            let side = l.side;
-            widgets::faded(ui, Id::unique("side"), side, l.side_t, |ui| side::show(ui, side, cx));
-        }
+        pages(ui, l, cx);
         player::show(ui, l, cx);
     }
-    if cx.store.color_panel {
-        colors::show(ui, l, cx);
-    }
+    colors::show(ui, l, cx);
     frame::notices(ui, l, cx);
     frame::dialog(ui, l, cx);
     frame::drag_label(ui, cx);
@@ -206,9 +202,42 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     frame::resize_edges(ui, l, cx);
 }
 
-fn content(ui: &mut Ui, r: Rect, cx: &mut Cx<'_>) {
+/// Inhalt und rechte Scheibe. Beim Blättern geht erst die alte Seite, dann kommt die neue.
+fn pages(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
+    let store = cx.store;
+    let dt = if store.animate { ui.input(|i| i.stable_dt).min(0.05) } else { f32::INFINITY };
+    let slide = style::PAGE_SLIDE;
+    let want = (store.route.clone(), store.lyrics_big);
+    let back = if store.went_back { -1.0 } else { 1.0 };
+    // Die großen Lyrics kommen von unten und gehen dorthin zurück, Seiten kommen von der Seite.
+    let from = |old: &(lite_core::Route, bool)| match (old.1, want.1) {
+        (false, true) => vec2(0.0, slide),
+        (true, false) => vec2(0.0, -slide),
+        _ => vec2(slide * back, 0.0),
+    };
+    let mut page = std::mem::take(&mut cx.view.page);
+    page.step(&want, from, dt);
+    page.show(ui, Id::unique("page-turn"), l.content, 1.0, |ui, r, (route, lyrics)| {
+        if *lyrics { now::lyrics_big(ui, r, cx) } else { content(ui, r, route.clone(), cx) }
+    });
+    cx.view.page = page;
+
+    let mut side = std::mem::take(&mut cx.view.side);
+    if !l.side.is_positive() {
+        side = turn::Turn::default();
+    } else {
+        // Geht die Scheibe zu, bleibt ihr Inhalt bis zum Schluss stehen.
+        if l.side_open || side.is_new() {
+            side.step(&store.side, |old| vec2(if store.side as u8 >= *old as u8 { slide } else { -slide }, 0.0), dt);
+        }
+        side.show(ui, Id::unique("side"), l.side, l.side_t, |ui, r, s| side::show(ui, r, *s, cx));
+    }
+    cx.view.side = side;
+}
+
+fn content(ui: &mut Ui, r: Rect, route: lite_core::Route, cx: &mut Cx<'_>) {
     use lite_core::Route;
-    match cx.store.route.clone() {
+    match route {
         Route::Home => home::home(ui, r, cx),
         Route::Search => search::show(ui, r, cx),
         Route::Tracks(c) => tracks::page(ui, r, c, cx),

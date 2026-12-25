@@ -38,6 +38,18 @@ Die Endpunktseiten selbst gibt es nicht als `.md` (404), die Beschreibung oben e
 `spotify:user:<id>:collection` nicht laden kann (Spotify antwortet Soloist mit 404), und schickt stattdessen die geladenen Titel als Liste.
 Das ist bei uns noch nicht nachgestellt. Bestätigt es sich, nimmt die App `PlayTracks` mit den Titeln ab der gewählten Zeile.
 
+## Empfehlungen
+
+Die Web API liefert uns keine. Soloist schon, geprüft am 25.12.2026 mit echtem Konto (Soloist 2.1.1.8):
+
+| Start | Danach in der Warteschlange |
+|---|---|
+| Soloist, `play` mit der URI eines Titels | 50 passende Titel mit `source: autoplay` |
+| Web API, Liste aus Titeln (`uris`), beim letzten Titel | nichts |
+
+Deshalb startet `Action::PlaySong` über Soloist. Die Empfehlungen hängen am Autoplay des Kontos: Ist es dort aus, endet die Musik
+vermutlich nach dem Titel (nicht geprüft). Einen eigenen Ersatz dafür gibt es nicht.
+
 ## Scopes
 
 `user-library-read`, `user-library-modify`, `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-private`,
@@ -81,4 +93,4 @@ Stand 23.12.2026: **Über offizielle Schnittstellen lässt sich ein Jam weder st
 
 In der Programmdatei stehen interne Namen wie `jam_session_id`. Dokumentiert sind sie nicht, deshalb nutzt die App sie nicht.
 
-**Offen:** ob ein Jam aus der offiziellen Spotify-App läuft, während Spotify Lite das Wiedergabegerät ist. Mitschnitt dafür: `soloist.exe ctl trace -D "%LOCALAPPDATA%\Spotify Lite\soloist\data"`. Klappt es, kommt ein Knopf mit Anleitung. Sonst bleibt es bei dieser Begründung.
+**Zurückgestellt am 25.12.2026. Ungeklärt:** ob ein Jam aus der offiziellen Spotify-App läuft, während Spotify Lite das Wiedergabegerät ist. Mitschnitt dafür: `soloist.exe ctl trace -D "%LOCALAPPDATA%\Spotify Lite\soloist\data"`. Klappt es, kommt ein Knopf mit Anleitung. Sonst bleibt es bei dieser Begründung.

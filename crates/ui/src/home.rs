@@ -34,6 +34,7 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             key: Id::unique(key),
             tracks,
             context: None,
+            alone: false,
             covers: true,
             album: true,
             playlist: None,

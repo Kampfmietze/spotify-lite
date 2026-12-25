@@ -19,9 +19,11 @@ pub struct Scenario {
     last_log: f32,
     last_cpu: f64,
     scrolling: bool,
+    /// Mit `--ruhe an`: wie ein Fenster im Hintergrund, ohne Mausrad
+    calm: bool,
 }
 impl Scenario {
-    pub fn new(minutes: f32) -> Self {
+    pub fn new(minutes: f32, calm: bool) -> Self {
         demo::one_cover_per_track();
         println!(
             "Zeit s; privat MB; Cover MB; CPU % (ganzer Rechner); Bilder/s; Bilder > 25 ms; unsichtbar s; Schritt"
@@ -37,11 +39,12 @@ impl Scenario {
             last_log: 0.0,
             last_cpu: win::cpu_seconds(),
             scrolling: false,
+            calm,
         }
     }
     pub fn inject(&self, raw: &mut egui::RawInput) {
-        raw.focused = true;
-        if self.scrolling {
+        raw.focused = !self.calm;
+        if self.scrolling && !self.calm {
             raw.events.push(Ev::PointerMoved(pos2(600.0, 500.0)));
             raw.events.push(Ev::MouseWheel {
                 unit: MouseWheelUnit::Point,

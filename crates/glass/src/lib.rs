@@ -48,6 +48,8 @@ pub struct Calm {
     pub glow: [[f32; 3]; 2],
     /// Helligkeit des Lichts, um 0..1
     pub shine: f32,
+    /// Anteil davon auf der rechten Seite, unter 1, wenn dort Text steht
+    pub dim: f32,
 }
 
 pub struct Scene {
@@ -110,6 +112,7 @@ struct Uniforms {
     cover: [f32; 4],
     glow: [f32; 6],
     shine: f32,
+    dim: f32,
 }
 
 pub struct Glass {
@@ -261,6 +264,7 @@ impl Glass {
             cover: s.calm.map_or([0.0; 4], |c| xywh(c.cover)),
             glow: s.calm.map_or([0.0; 6], |c| std::array::from_fn(|i| c.glow[i / 3][i % 3])),
             shine: s.calm.map_or(0.0, |c| c.shine),
+            dim: s.calm.map_or(1.0, |c| c.dim),
         };
         self.last = Some(Arc::new(u));
         self.shaded = look.field > 0.0;
@@ -466,6 +470,7 @@ impl Gpu {
             f1("u_thick", u.thick);
             f1("u_calm", u.calm);
             f1("u_shine", u.shine);
+            f1("u_dim", u.dim);
             gl.uniform_4_f32_slice(loc("u_cover").as_ref(), &u.cover);
             gl.uniform_3_f32_slice(loc("u_glow[0]").as_ref(), &u.glow);
             gl.uniform_3_f32_slice(loc("u_old[0]").as_ref(), &u.old);

@@ -20,10 +20,10 @@ use windows_sys::Win32::{
     UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
     UI::Shell::{DefSubclassProc, SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass},
     UI::WindowsAndMessaging::{
-        DefWindowProcW, FindWindowW, GA_ROOT, GetAncestor, GetWindowRect, ICON_BIG, ICON_SMALL, IMAGE_ICON, IsIconic,
-        LR_SHARED, LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSMICON,
-        SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW,
-        WM_NCACTIVATE, WM_SETICON, WindowFromPoint,
+        DefWindowProcW, FindWindowW, GA_ROOT, GetAncestor, GetSystemMetrics, GetWindowRect, ICON_BIG, ICON_SMALL,
+        IMAGE_ICON, IsIconic, LR_SHARED, LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSCREEN,
+        SM_CXSMICON, SM_CXVIRTUALSCREEN, SM_XVIRTUALSCREEN, SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SendMessageW,
+        SetForegroundWindow, ShowWindow, SystemParametersInfoW, WM_NCACTIVATE, WM_SETICON, WindowFromPoint,
     },
 };
 
@@ -85,6 +85,21 @@ pub fn first_instance(title: &str) -> bool {
         }
         false
     }
+}
+/// Platz für ein Fenster auf einem Bildschirm rechts oder links neben dem Hauptbildschirm.
+pub fn side_screen() -> Option<[f32; 2]> {
+    // SAFETY: reine Abfragen ohne Zeiger
+    let (main, left, all) = unsafe {
+        (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN))
+    };
+    let x = if left + all > main {
+        main
+    } else if left < 0 {
+        left
+    } else {
+        return None;
+    };
+    Some([x as f32 + 120.0, 80.0])
 }
 pub fn animations_on() -> bool {
     let mut on: i32 = 1;

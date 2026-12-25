@@ -122,6 +122,45 @@ pub fn put_faded(p: &Painter, at: Pos2, g: Arc<Galley>, alpha: f32) {
     p.galley(at, g, ink(1.0));
 }
 
+/// Für Text, der senkrecht zwischen den Pixeln gleitet: Jedes Zeichen bekommt oben und unten einen halben Pixel Rand.
+/// Ohne ihn erscheint seine erste und letzte Pixelreihe schlagartig statt weich. Im Atlas ist dort zwischen den Zeichen
+/// Platz, nur über der obersten Reihe nicht; dort blendet ein eigener Streifen aus.
+pub fn gliding(mut g: Arc<Galley>, ppp: f32) -> Arc<Galley> {
+    for row in &mut Arc::make_mut(&mut g).rows {
+        let v = &mut Arc::make_mut(&mut row.row).visuals;
+        let glyphs = v.glyph_vertex_range.clone();
+        let mut strips = Vec::new();
+        for q in v.mesh.vertices[glyphs].chunks_exact_mut(4) {
+            // Reihenfolge in egui: oben links, oben rechts, unten links, unten rechts
+            let (top, low) = q.split_at_mut(2);
+            let inside = top[0].uv.y < 0.5;
+            let up = if inside { 0.5 } else { -0.5 };
+            for p in top.iter_mut() {
+                p.pos.y += up / ppp;
+                p.uv.y += up;
+            }
+            for p in low {
+                p.pos.y += 0.5 / ppp;
+                p.uv.y += 0.5;
+            }
+            if inside {
+                strips.push([top[0], top[1]]);
+            }
+        }
+        for [a, b] in strips {
+            let n = v.mesh.vertices.len() as u32;
+            let out = |p: egui::epaint::Vertex| egui::epaint::Vertex {
+                pos: p.pos - vec2(0.0, 1.0 / ppp),
+                color: Color32::TRANSPARENT,
+                ..p
+            };
+            v.mesh.vertices.extend([out(a), out(b), a, b]);
+            v.mesh.indices.extend([n, n + 1, n + 2, n + 2, n + 1, n + 3]);
+        }
+    }
+    g
+}
+
 /// Eine Zeile Text; was nicht passt, endet auf „…“.
 pub fn galley(p: &Painter, s: &str, t: Type, c: Color32, width: f32) -> Arc<Galley> {
     p.layout_job(job(s, t, c, width, 1))
@@ -664,4 +703,37 @@ pub fn empty(ui: &Ui, at: Pos2, width: f32, icon: Option<&str>, s: &str) -> f32 
         y += style::S32;
     }
     y + paragraph(ui.painter(), pos2(at.x, y), s, style::BODY, style::TEXT_DIM, width.min(420.0)) - at.y
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gleitende_zeichen_haben_oben_und_unten_einen_weichen_rand() {
+        let ctx = egui::Context::default();
+        let mut seen = 0;
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let job = LayoutJob::simple_singleline("Küste".into(), FontId::proportional(16.0), Color32::WHITE);
+            let g = ui.painter().layout_job(job);
+            let big = gliding(g.clone(), 1.0);
+            for (a, b) in g.rows.iter().zip(&big.rows) {
+                let (a, b) = (&a.row.visuals, &b.row.visuals);
+                let old = &a.mesh.vertices[a.glyph_vertex_range.clone()];
+                for q in old.chunks_exact(4) {
+                    // Alles, was jetzt zu diesem Zeichen gehört: dieselben Spalten auf der Seite und im Atlas
+                    let mine: Vec<_> =
+                        b.mesh.vertices.iter().filter(|p| p.pos.x == q[0].pos.x && p.uv.x == q[0].uv.x).collect();
+                    let (y0, y1) = mine.iter().fold((f32::MAX, f32::MIN), |r, p| (r.0.min(p.pos.y), r.1.max(p.pos.y)));
+                    assert_eq!((y0, y1), (q[0].pos.y - 0.5, q[2].pos.y + 0.5));
+                    let first = mine.iter().find(|p| p.pos.y == y0).expect("oberste Ecke");
+                    assert!(first.color == Color32::TRANSPARENT || first.uv.y == q[0].uv.y - 0.5);
+                    assert!(mine.iter().all(|p| p.uv.y >= 0.0), "über dem Atlas ist nichts");
+                    seen += 1;
+                }
+            }
+        });
+        out.textures_delta.clear();
+        assert_eq!(seen, 5);
+    }
 }

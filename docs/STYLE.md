@@ -105,13 +105,16 @@ Anhang A enthält den fertigen Shader. Er läuft in egui 0.38 über OpenGL (unte
 
 ### Ruheansicht
 
-Ist das Fenster zu sehen, aber ein anderes Programm vorn, bleibt nach 3 Sekunden (einstellbar: 3, 10, 30) nur das Cover.
+Ist das Fenster zu sehen, aber ein anderes Programm vorn und läuft Musik, bleiben nach 3 Sekunden (einstellbar: 3, 10, 30) nur Cover und Lyrics.
+
+- **Nur bei Musik:** Ohne laufende Wiedergabe wird das Cover nicht groß. Bei Pause kommt nach 1 Sekunde die normale Ansicht; so lange darf die Musik zwischen zwei Titeln aussetzen.
+- **Lyrics:** Gibt es Text mit Zeitstempeln, rückt das Cover nach links (600 ms), rechts läuft der Text mit. Das Cover wird nie überdeckt. Die Spalte schwebt nicht mit, und das Licht dahinter ist auf 30 % gedämpft. Ohne solchen Text bleibt das Cover in der Mitte. Während des Ladens bewegt es sich nicht.
 
 - Es wächst in 500 ms vom Player in die Mitte, 60 % der kleineren Fensterseite, unbeschnitten. Zurück geht es in 250 ms. Der Klick, der das Fenster holt, löst nichts aus.
 - Bewegt sich die Maus über dem großen Cover, kommt die normale Ansicht ohne Klick und bleibt, bis die Maus das Fenster verlässt. Dann beginnt die Wartezeit neu. Eine liegende Maus zählt nicht.
 - Es schwebt um 6 Punkte, eine Runde dauert 6 Sekunden. Links und rechts liegt Licht in den Farben des Covers, das auf die Werte der Soundbar hört: Anstieg mindestens 80 ms, Abfall mindestens 400 ms. Es leuchtet, es blitzt nicht.
-- Darunter Titel und Künstler, sonst nichts. Bei Pause steht alles still, das Licht ist schwach.
-- Höchstens 30 Bilder pro Sekunde. Verdeckt oder minimiert wird nichts gezeichnet. Ohne Titel bleibt die normale Ansicht, ohne Windows-Animationen gibt es nur das Cover.
+- Darunter Titel und Künstler. Sie gleiten wie das Cover zwischen den Pixeln (`widgets::gliding`), sonst hüpft der Text.
+- 30 Bilder pro Sekunde, bei Übergängen und wenn die Lyrics nachrücken 60. Verdeckt oder minimiert wird nichts gezeichnet. Ohne Titel bleibt die normale Ansicht, ohne Windows-Animationen gibt es nur das Cover.
 - Die Durchsicht ist hier um ein Drittel geringer, damit das Coverlicht gegen den Desktop besteht.
 
 ### Soundbar, das Markenzeichen
@@ -182,13 +185,16 @@ Andere Größen gibt es nicht. Ziffern in Zeiten müssen gleich breit stehen, so
 | Maus bewegt sich | Mauslicht folgt mit 80 ms, das Lichtfeld mit 600 ms Verzögerung | laufend |
 | Zeile unter der Maus | Fläche erscheint, verschwindet | 120 ms, 160 ms |
 | Scheibe öffnet sich | gleitet 24 Punkte ein | 200 ms |
+| Seite gewechselt | die alte blendet aus, die neue gleitet 28 Punkte herein: vorwärts von rechts, zurück von links, große Lyrics von unten | 70 ms, 200 ms |
+| Anderer Inhalt in der rechten Scheibe | ebenso | 70 ms, 200 ms |
+| Farbfeld | gleitet 16 Punkte herunter und blendet ein, beim Schließen zurück | 200 ms |
 | Neue Lyrics-Zeile | wird hell, die Spalte rückt nach | 200 ms, Feder 350 ms |
 
-Listen erscheinen ohne Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Soundbar still. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
+Innerhalb einer Seite erscheinen Listen ohne eigene Einblendung. Sind in Windows die Animationseffekte aus, stehen Lichtfeld und Soundbar still, und Seiten wechseln sofort. Sind die Transparenzeffekte aus, entfällt die Durchsicht.
 
 ### Bedienung
 
-- **Klick** markiert, **Doppelklick** spielt, Strg und Umschalt wählen mehrere Zeilen.
+- **Klick** markiert, **Doppelklick** spielt, Strg und Umschalt wählen mehrere Zeilen. Aus der Suche spielt nur dieser Titel, danach empfiehlt Spotify. Eine Auswahl spielt genau die gewählten.
 - **Rechtsklick:** Abspielen, Zur Warteschlange, Zu Playlist hinzufügen, Zum Album, Zum Künstler, Link kopieren, In Spotify öffnen.
 - **Ziehen:** Titel auf eine Playlist in der Bibliothek.
 - **Mausrad** über dem Lautstärkeregler ändert um 5 %. **Maustasten 4 und 5** gehen zurück und vor.

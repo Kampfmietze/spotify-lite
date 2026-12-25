@@ -65,4 +65,6 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
 ```
 
+Spotify Lite darf dabei offen sein: Die neue Fassung liegt dann bereit und gilt ab dem nächsten Start.
+
 `tools/anheften.py` heftet Spotify Lite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.

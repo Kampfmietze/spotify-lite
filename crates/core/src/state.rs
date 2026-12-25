@@ -62,6 +62,8 @@ pub struct Store {
     pub saved: HashSet<Uri>,
     pub playback: Playback,
     pub queue: Vec<Arc<Track>>,
+    /// Ab hier stehen in `queue` Empfehlungen von Spotify.
+    pub queue_own: usize,
     pub devices: Load<Vec<Device>>,
     pub lyrics: Load<Lyrics>,
     /// Farben des laufenden Covers, vor `resolve_palette`.
@@ -74,6 +76,8 @@ pub struct Store {
     pub route: Route,
     pub can_back: bool,
     pub can_forward: bool,
+    /// Zuletzt ging es zurück; danach richtet sich, woher die neue Seite kommt.
+    pub went_back: bool,
     pub side: Side,
     /// Unter 1100 Breite: Ist das Einblendfenster offen?
     pub side_open: bool,
@@ -110,6 +114,7 @@ impl Store {
             saved: HashSet::new(),
             playback: Playback::default(),
             queue: Vec::new(),
+            queue_own: 0,
             devices: Load::Idle,
             lyrics: Load::Idle,
             cover_palette: None,
@@ -119,6 +124,7 @@ impl Store {
             route: Route::Home,
             can_back: false,
             can_forward: false,
+            went_back: false,
             side: Side::Now,
             side_open: false,
             lyrics_big: false,
@@ -152,7 +158,9 @@ pub enum Action {
     Retry,
     /// Kontext ab einem Titel spielen; `None` = von vorn.
     PlayContext(Context, Option<Uri>),
-    /// Lose Titel ohne Kontext, etwa Suchtreffer.
+    /// Einen Titel spielen, danach geht es mit Spotifys Empfehlungen dazu weiter.
+    PlaySong(Uri),
+    /// Genau diese losen Titel ohne Kontext, etwa eine Auswahl.
     PlayTracks(Vec<Uri>),
     TogglePlay,
     Next,

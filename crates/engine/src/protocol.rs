@@ -105,7 +105,7 @@ impl State {
             "options_changed" if self.set_options(&msg) => {
                 vec![EngineEvent::Options { shuffle: self.playback.shuffle, repeat: self.playback.repeat }]
             }
-            "queue_changed" => msg["upcoming"].as_array().map(|q| EngineEvent::Queue(queue(q))).into_iter().collect(),
+            "queue_changed" => msg["upcoming"].as_array().map(|q| queue(q)).into_iter().collect(),
             "error" => {
                 let text: String = msg["message"].as_str().unwrap_or("unbekannter Fehler").chars().take(200).collect();
                 vec![EngineEvent::Rejected(text.into())]
@@ -228,11 +228,19 @@ fn context(uri: &str) -> Option<Context> {
     }
 }
 
-fn queue(entries: &[Value]) -> Vec<Arc<Track>> {
+fn queue(entries: &[Value]) -> EngineEvent {
     let mut albums = vec![];
-    let tracks = entries.iter().filter_map(|e| track(&e["item"], &mut albums));
-    // Ohne Titel-ID kann die Liste mit dem Eintrag nichts anfangen.
-    tracks.filter(|t| t.playable).map(Arc::new).collect()
+    let mut tracks = vec![];
+    let mut own = None;
+    for e in entries {
+        // Ohne Titel-ID kann die Liste mit dem Eintrag nichts anfangen.
+        let Some(t) = track(&e["item"], &mut albums).filter(|t| t.playable) else { continue };
+        if e["source"] == "autoplay" {
+            own.get_or_insert(tracks.len());
+        }
+        tracks.push(Arc::new(t));
+    }
+    EngineEvent::Queue { own: own.unwrap_or(tracks.len()), tracks }
 }
 
 /// Folgen, Werbung und lokale Dateien haben keine Titel-ID. Sie behalten Name und Cover,
@@ -377,9 +385,27 @@ mod tests {
     #[test]
     fn warteschlange_teilt_alben_und_laesst_folgen_weg() {
         let events = State::default().apply(fixture!("queue_changed"), 0);
-        let [EngineEvent::Queue(tracks)] = &events[..] else { panic!("{events:?}") };
+        let [EngineEvent::Queue { tracks, own }] = &events[..] else { panic!("{events:?}") };
         assert_eq!(tracks.iter().map(|t| &*t.name).collect::<Vec<_>>(), ["Next Song", "Third Song"]);
         assert!(Arc::ptr_eq(&tracks[0].album, &tracks[1].album));
+        assert_eq!(*own, 2, "die Folge aus Autoplay zählt nicht");
+    }
+
+    #[test]
+    fn warteschlange_trennt_empfehlungen() {
+        let entry = |source: &str, id: &str| json!({"source": source, "item": {"uri": format!("spotify:track:{id}"), "decorations": {}}});
+        let (a, b, c) = ("6rqhFgbbKwnb9MLmUQDhG6", "2fFlmlePz9hrVMv4LvdQxN", "2JRo0gjbX4GrCqBYdRohoo");
+        let own = |upcoming: Value| {
+            let text = json!({"type": "queue_changed", "upcoming": upcoming}).to_string();
+            match &State::default().apply(&text, 0)[..] {
+                [EngineEvent::Queue { tracks, own }] => (tracks.len(), *own),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(own(json!([entry("queue", a), entry("autoplay", b), entry("autoplay", c)])), (3, 1));
+        assert_eq!(own(json!([entry("autoplay", a)])), (1, 0));
+        // Eine unbekannte Herkunft ist keine Empfehlung.
+        assert_eq!(own(json!([entry("context", a), entry("neu", b)])), (2, 2));
     }
 
     #[test]
@@ -420,7 +446,7 @@ mod tests {
         let p = playback(&mut state, r#"{"type":"track_changed","item":{"uri":"","entity_type":""}}"#, 0);
         assert_eq!(p.track, None);
         let queue = r#"{"type":"queue_changed","upcoming":[null,{},{"item":{"uri":"spotify:track:kurz"}}]}"#;
-        assert_eq!(state.apply(queue, 0), [EngineEvent::Queue(vec![])]);
+        assert_eq!(state.apply(queue, 0), [EngineEvent::Queue { tracks: vec![], own: 0 }]);
     }
 
     #[test]

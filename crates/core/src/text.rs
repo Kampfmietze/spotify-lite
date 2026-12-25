@@ -4,7 +4,7 @@ use crate::model::Fault;
 macro_rules! texts { ($($n:ident = $v:literal;)*) => { $(pub const $n: &str = $v;)* } }
 texts! {
     APP = "Spotify Lite";
-    LIBRARY = "Bibliothek"; NOW = "Läuft gerade"; HOME = "Start"; SEARCH = "Suche"; QUEUE = "Warteschlange";
+    LIBRARY = "Bibliothek"; NOW = "Läuft gerade"; HOME = "Start"; SEARCH = "Suche"; QUEUE = "Warteschlange"; RECOMMENDED = "Empfohlen";
     DEVICES = "Geräte"; LYRICS = "Lyrics"; COLORS = "Farben"; LIKED = "Lieblingssongs";
     SEARCH_HINT = "Titel, Künstler, Alben"; FILTER_HINT = "Bibliothek filtern";
     PLAYLISTS = "Playlists"; ALBUMS = "Alben"; ARTISTS = "Künstler"; TRACKS = "Titel";

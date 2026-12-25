@@ -18,8 +18,10 @@ pub struct Now {
 
 #[derive(Default)]
 pub struct Calm {
-    /// Seit wann ein anderes Programm vorn ist
+    /// Seit wann ein anderes Programm vorn ist und Musik läuft
     lost: Option<Instant>,
+    /// Seit wann in der Ruheansicht keine Musik mehr läuft
+    quiet: Option<Instant>,
     resting: bool,
     /// 0 = normale Ansicht, 1 = Ruheansicht, gleichmäßig
     t: f32,
@@ -43,7 +45,11 @@ impl Calm {
     pub fn step(&mut self, set: &CalmSettings, n: &Now) {
         // Nach dem Wechsel zu einem anderen Programm liegt die Maus oft noch hier. Erst eine Bewegung zählt.
         self.hover &= !n.focused;
-        if n.focused || self.hover || !set.on || !n.song {
+        // Ohne Musik wird das Cover nicht groß. Zwischen zwei Titeln setzt sie kurz aus, das zählt nicht.
+        self.quiet = if n.playing { None } else { self.quiet.or(Some(n.at)) };
+        let stopped =
+            self.quiet.is_some_and(|q| !self.resting || n.at.duration_since(q).as_secs_f32() >= style::CALM_STOP_S);
+        if n.focused || self.hover || !set.on || !n.song || stopped {
             self.lost = None;
             self.resting = false;
         } else {
@@ -66,10 +72,10 @@ impl Calm {
         }
     }
     /// Für Aufnahmen: fester Stand.
-    pub fn freeze(&mut self, t: f32) {
+    pub fn freeze(&mut self, t: f32, clock: f32) {
         self.t = t;
         self.resting = t > 0.0;
-        self.clock = 1.2;
+        self.clock = clock;
     }
     /// 0..1, weich an beiden Enden
     pub fn eased(&self) -> f32 {
@@ -85,8 +91,11 @@ impl Calm {
     pub fn changing(&self) -> bool {
         self.t > 0.0 && self.t < 1.0 || self.resting && self.t < 1.0
     }
-    /// Sekunden, bis die Ansicht von selbst kommt.
+    /// Sekunden, bis die Ansicht von selbst kommt oder geht.
     pub fn due(&self, set: &CalmSettings, now: Instant) -> Option<f32> {
+        if let Some(q) = self.quiet.filter(|_| self.resting) {
+            return Some((style::CALM_STOP_S - now.duration_since(q).as_secs_f32()).max(0.0));
+        }
         let since = self.lost.filter(|_| !self.resting)?;
         let wait = Duration::from_secs(set.wait_s.into());
         Some(wait.saturating_sub(now.duration_since(since)).as_secs_f32())
@@ -215,16 +224,30 @@ mod tests {
         at: Instant,
         animate: bool,
         song: bool,
+        playing: bool,
     }
     impl Run {
         fn new() -> Self {
-            Self { calm: Calm::default(), set: CalmSettings::default(), at: Instant::now(), animate: true, song: true }
+            Self {
+                calm: Calm::default(),
+                set: CalmSettings::default(),
+                at: Instant::now(),
+                animate: true,
+                song: true,
+                playing: true,
+            }
         }
         fn go(&mut self, focused: bool, secs: f32) {
             for _ in 0..(secs * 60.0).round() as u32 {
                 self.at += Duration::from_secs_f32(1.0 / 60.0);
-                let n =
-                    Now { at: self.at, dt: 1.0 / 60.0, focused, song: self.song, playing: true, animate: self.animate };
+                let n = Now {
+                    at: self.at,
+                    dt: 1.0 / 60.0,
+                    focused,
+                    song: self.song,
+                    playing: self.playing,
+                    animate: self.animate,
+                };
                 self.calm.step(&self.set, &n);
             }
         }
@@ -262,6 +285,35 @@ mod tests {
         r.song = true;
         r.set.on = false;
         r.go(false, 5.0);
+        assert!(!r.calm.visible());
+    }
+    #[test]
+    fn ohne_musik_wird_das_cover_nicht_gross() {
+        let mut r = Run::new();
+        r.playing = false;
+        r.go(false, 20.0);
+        assert!(!r.calm.visible());
+        assert_eq!(r.calm.due(&r.set, r.at), None, "und niemand wartet darauf");
+        // Die Wartezeit beginnt erst mit der Musik.
+        r.playing = true;
+        r.go(false, 2.9);
+        assert!(!r.calm.visible());
+        r.go(false, 0.7);
+        assert_eq!(r.calm.eased(), 1.0);
+    }
+    #[test]
+    fn pause_holt_die_normale_ansicht_ein_titelwechsel_nicht() {
+        let mut r = Run::new();
+        r.go(false, 4.0);
+        r.playing = false;
+        r.go(false, 0.8);
+        r.playing = true;
+        r.go(false, 0.1);
+        assert_eq!(r.calm.eased(), 1.0, "kurze Lücke zwischen zwei Titeln");
+        r.playing = false;
+        r.go(false, 0.5);
+        assert!(r.calm.due(&r.set, r.at).is_some_and(|s| s > 0.4 && s < 0.6), "sonst käme kein Bild mehr");
+        r.go(false, 0.9);
         assert!(!r.calm.visible());
     }
     #[test]

@@ -54,6 +54,20 @@ pub struct Logic {
     pub colors_by_hand: bool,
 }
 
+/// Startet einen einzelnen Titel mit Empfehlungen danach. Die gibt es nur, wenn Soloist ihn selbst startet: Eine Liste
+/// über die Web API endet nach ihrem letzten Titel, auch wenn sie nur einen hat.
+fn song_start(p: &Playback, u: Uri) -> Vec<EngineCmd> {
+    let mut v = Vec::new();
+    if p.repeat == Repeat::Context {
+        // Der Kontext ist hier der eine Titel, er liefe sonst endlos.
+        v.push(EngineCmd::Repeat(Repeat::Off));
+    }
+    if !p.here {
+        v.push(EngineCmd::Activate);
+    }
+    v.push(EngineCmd::Play(Some(u)));
+    v
+}
 impl Logic {
     pub fn new(ctx: egui::Context, store: Store, backend: Option<Backend>) -> Self {
         let mut l = Self {
@@ -189,6 +203,7 @@ impl Logic {
 
     fn go(&mut self, r: Route) {
         self.store.lyrics_big = false;
+        self.store.went_back = false;
         if self.history[self.at] != r {
             self.history.truncate(self.at + 1);
             self.history.push(r);
@@ -390,12 +405,14 @@ impl Logic {
                     self.store.lyrics_big = false;
                 } else if self.at > 0 {
                     self.at -= 1;
+                    self.store.went_back = true;
                     self.arrive();
                 }
             }
             Action::Forward => {
                 if self.at + 1 < self.history.len() {
                     self.at += 1;
+                    self.store.went_back = false;
                     self.arrive();
                 }
             }
@@ -476,9 +493,24 @@ impl Logic {
                     self.api(ApiCmd::PlayContext { of: c, track: t, device: text::APP.into() });
                 }
             }
+            Action::PlaySong(u) => {
+                self.loose = None;
+                self.liked_start = None;
+                self.remember_searched(&[u]);
+                let cmds = song_start(&self.store.playback, u);
+                if self.store.playback.repeat == Repeat::Context {
+                    self.store.playback.repeat = Repeat::Off;
+                }
+                if let Some(t) = self.known_track(u) {
+                    self.show_track(t, None);
+                }
+                for c in cmds {
+                    self.engine(c);
+                }
+            }
             Action::PlayTracks(v) => {
                 self.loose = None;
-                // Nur der erste: Dahinter stehen die übrigen Treffer, die niemand ausgesucht hat.
+                // Nur der erste: Dahinter kann der Rest der Warteschlange stehen, den niemand gesucht hat.
                 self.remember_searched(&v[..v.len().min(1)]);
                 if let Some(t) = v.first().and_then(|u| self.known_track(*u)) {
                     self.show_track(t, None);
@@ -557,7 +589,10 @@ impl Logic {
                 self.remember_searched(&v);
                 for u in v {
                     if let Some(t) = self.known_track(u).filter(|_| demo) {
-                        self.store.queue.push(t);
+                        // Wie bei Spotify: vor den Empfehlungen
+                        let at = self.store.queue_own.min(self.store.queue.len());
+                        self.store.queue.insert(at, t);
+                        self.store.queue_own = at + 1;
                     }
                     self.engine(EngineCmd::Enqueue(u));
                 }
@@ -976,11 +1011,12 @@ impl Logic {
                 self.store.playback.shuffle = shuffle;
                 self.store.playback.repeat = repeat;
             }
-            EngineEvent::Queue(q) => {
-                for t in &q {
+            EngineEvent::Queue { tracks, own } => {
+                for t in &tracks {
                     self.look(t);
                 }
-                self.store.queue = q;
+                self.store.queue = tracks;
+                self.store.queue_own = own;
             }
             EngineEvent::Rejected(why) => {
                 if let Some(b) = self.before.take() {

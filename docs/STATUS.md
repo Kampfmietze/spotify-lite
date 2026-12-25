@@ -1,6 +1,6 @@
 # Status
 
-## Spotify Lite (Stand 24.12.2026)
+## Spotify Lite (Stand 25.12.2026)
 
 | Punkt | Stand |
 |---|---|
@@ -8,10 +8,14 @@
 | 2 Icon | in exe, Fenster, Startmenü, Mixer und Taskleiste geprüft (`shots/taskleiste.png`). Offen: Alt+Tab ansehen |
 | 3 Ruheansicht | gebaut und ohne Fokus gemessen. Offen: Rückkehr mit echtem Fokus und Klick ansehen; RAM, siehe unten |
 | 4 Durchsicht und Feinschliff | fertig, vor echten Fenstern in Weiß, Schwarz und Bunt aufgenommen (`shots/stufen`). Befunde: `FEINSCHLIFF.md` |
-| 5 Jams | Soloist hat keine Befehle dafür, siehe `API_STATUS.md`. Offen: gemeinsamer Test mit der Spotify-App |
-| 6 SoundCloud | noch nicht begonnen, erst nach 1 bis 5 |
+| 5 Jams | am 25.12.2026 zurückgestellt. Befund: `API_STATUS.md` |
+| 6 SoundCloud | am 25.12.2026 zurückgestellt, nicht begonnen |
 
-129 Tests bestehen, 3 sind übersprungen.
+140 Tests bestehen, 3 sind übersprungen.
+
+Neu am 25.12.2026: Seiten, rechte Scheibe und Farbfeld wechseln mit Übergang. Die Ruheansicht kommt nur bei laufender Musik und zeigt Lyrics neben dem Cover. Titel und Künstler darunter ruckeln nicht mehr: egui setzte den Text auf ganze Pixel, während das Cover dazwischen glitt. Aufnahmen und Messläufe öffnen sich auf einem Nebenbildschirm, ohne Fokus.
+
+Ein Titel aus der Suche oder aus „Zuletzt gesucht“ spielt jetzt allein, danach folgen Spotifys eigene Empfehlungen dazu statt der übrigen Treffer. In der Warteschlange stehen sie unter „Empfohlen“. Befund: `API_STATUS.md`, Abschnitt „Empfehlungen“.
 
 Neu am 24.12.2026: Ein Klick ins Suchfeld zeigt „Zuletzt gesucht“ (bis zu 20 Titel, die aus Suchtreffern gespielt oder eingereiht wurden; Abmelden löscht sie). Die Maus über dem Cover beendet die Ruheansicht ohne Klick.
 
@@ -26,6 +30,8 @@ Privater Arbeitssatz und CPU über alle Kerne, 1280 × 800, sichtbar, ohne Fokus
 | nach Punkt 4, Ruheansicht | 92,6 MB, 0,00 % | 97,3 MB, 0,46 % |
 
 **Offen:** Der letzte Wert liegt 16,4 MB über der ersten Messung, erlaubt sind 15. Es war der erste Start dieses Builds. Vermutung, nicht geprüft: Der Grafiktreiber hat dabei die Shader übersetzt. Eine Wiederholung steht aus.
+
+**Im Alltag (25.12.2026, laufende installierte Version vom 24.12.):** App 129 MB, Soloist 40 MB. Zusammen passt das zu den rund 166 MB, die Oliver gleichbleibend sieht. Mit echten Covern und längerer Laufzeit liegt die App also deutlich über den Messläufen oben. Die Ursache ist nicht untersucht.
 
 ### Kontrast
 Schwächster gemessener Text in den Aufnahmen vor echten Fenstern: 5,5:1. Rechnerisch über alle Farbtöne, Stufen und Zustände: 4,59:1 (`text_bleibt_bei_jeder_durchsicht_lesbar`).

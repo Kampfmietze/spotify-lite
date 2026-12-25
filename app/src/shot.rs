@@ -1,4 +1,4 @@
-//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|0..1]
+//! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|an|0..1] [--uhr sekunden] [--nach bilder]
 //! [--durchsicht aus|leicht|mittel|stark|sehrstark] [--vor weiss|schwarz|bunt|text]`
 use crate::{demo, logic::Logic};
 use egui::{Event as Ev, PointerButton, ViewportCommand, pos2};
@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 pub enum CalmArg {
     #[default]
     Off,
-    /// Fester Stand 0..1
-    At(f32),
+    /// Fester Stand 0..1 und Sekunden, die das Cover schon schwebt
+    At(f32, f32),
+    /// Auch im Messlauf der Demo
+    On,
 }
 #[derive(Default)]
 pub struct Args {
@@ -26,6 +28,8 @@ pub struct Args {
     pub level: Option<SeeThrough>,
     /// Was in einer Aufnahme hinter dem Fenster liegt
     pub backdrop: Option<String>,
+    /// Aufnahme nach so vielen Bildern, etwa mitten in einem Übergang; der Klick aus `--maus` kommt bei Bild 40.
+    pub after: Option<u32>,
 }
 impl Args {
     pub fn parse() -> Self {
@@ -40,7 +44,12 @@ impl Args {
             shot: after("--shot", 1).zip(after("--shot", 2)),
             colors: after("--farben", 1),
             scenario: after("--szenario", 1).and_then(|s| s.parse().ok()),
-            calm: after("--ruhe", 1).map(|s| s.parse().map_or(CalmArg::Off, CalmArg::At)),
+            calm: after("--ruhe", 1).map(|s| match s.parse() {
+                Ok(t) => CalmArg::At(t, after("--uhr", 1).and_then(|s| s.parse().ok()).unwrap_or(1.2)),
+                Err(_) if s == "an" => CalmArg::On,
+                Err(_) => CalmArg::Off,
+            }),
+            after: after("--nach", 1).and_then(|s| s.parse().ok()),
             level: after("--durchsicht", 1).and_then(|s| {
                 ["aus", "leicht", "mittel", "stark", "sehrstark"]
                     .iter()
@@ -81,6 +90,7 @@ impl Args {
         }
         l.act(Action::PlayContext(pl, Some(demo::track(0).uri())));
         l.store.queue = (1..18).map(|n| demo::track(n * 7)).collect();
+        l.store.queue_own = 3;
         let (view, file) = self.shot.clone()?;
         let mut now = 47_300;
         let id = |k, kind, n| Uri::new(kind, demo::id(k, n));
@@ -164,6 +174,7 @@ impl Args {
             file,
             now_ms,
             n: 0,
+            at: self.after.unwrap_or(140),
             zoom: self.zoom.unwrap_or(1.0),
             mouse: self.mouse.clone(),
             done: Arc::default(),
@@ -190,6 +201,7 @@ pub struct Shot {
     pub now_ms: u64,
     pub backdrop: Option<String>,
     n: u32,
+    at: u32,
     zoom: f32,
     mouse: Option<(f32, f32, String)>,
     done: Arc<Mutex<bool>>,
@@ -217,7 +229,7 @@ impl Shot {
         if self.n == 1 && self.zoom != 1.0 {
             ctx.set_zoom_factor(self.zoom / ctx.native_pixels_per_point().unwrap_or(1.0));
         }
-        if self.n == 140 {
+        if self.n == self.at {
             let (file, done, behind) = (self.file.clone(), self.done.clone(), self.backdrop.clone());
             ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
                 let w = img.width();

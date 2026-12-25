@@ -12,6 +12,17 @@ const PAD: f32 = 16.0;
 
 pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let store = cx.store;
+    let open = store.color_panel;
+    let secs = if store.animate { style::T_PANE } else { 0.0 };
+    let t = ui.ctx().animate_bool_with_time_and_easing(
+        Id::unique("colors-open"),
+        open,
+        secs,
+        egui::emath::easing::cubic_out,
+    );
+    if t <= 0.001 {
+        return;
+    }
     let own = store.settings.colors.mode == ColorMode::Own;
     let combos = PRESETS.len() + store.settings.colors.saved.len();
     // Kopf mit Titel und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
@@ -21,11 +32,16 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let w = style::COLOR_PANEL_W;
     let top = l.window.top() + style::TITLEBAR_H;
     let h = h.min(l.window.bottom() - top - 8.0);
-    let r = Rect::from_min_size(pos2(l.window.right() - w - 8.0, top), vec2(w, h));
-    let area = egui::Area::new(Id::unique("colors")).order(Order::Middle).fixed_pos(r.min).constrain(false).show(
-        ui.ctx(),
-        |ui| {
-            ui.multiply_opacity(cx.view.opacity);
+    // Es kommt von dem Knopf darüber herunter.
+    let r = Rect::from_min_size(pos2(l.window.right() - w - 8.0, top - (1.0 - t) * style::S16), vec2(w, h));
+    let area = egui::Area::new(Id::unique("colors"))
+        .order(Order::Middle)
+        .fixed_pos(r.min)
+        .constrain(false)
+        .fade_in(false)
+        .interactable(open)
+        .show(ui.ctx(), |ui| {
+            ui.multiply_opacity(cx.view.opacity * t);
             ui.allocate_rect(r, Sense::click());
             widgets::popup(ui.painter(), r, style::POPUP_RADIUS, &store.palette);
             widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::COLORS, style::PANE_TITLE, 1.0, 200.0);
@@ -38,6 +54,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                 cx.accent,
             )
             .clicked()
+                && open
             {
                 cx.act(Action::ToggleColorPanel);
             }
@@ -78,10 +95,9 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             if s != store.settings.colors {
                 cx.act(Action::SetColors(s));
             }
-        },
-    );
+        });
     // Klick daneben schließt, außer auf den Palette-Knopf (der schaltet selbst um) und in Dialogen.
-    if area.response.clicked_elsewhere() && cx.view.dialog.is_none() && !egui::Popup::is_any_open(ui.ctx()) {
+    if open && area.response.clicked_elsewhere() && cx.view.dialog.is_none() && !egui::Popup::is_any_open(ui.ctx()) {
         let p = ui.ctx().pointer_interact_pos().unwrap_or_default();
         if p.y > top && !r.contains(p) {
             cx.act(Action::ToggleColorPanel);

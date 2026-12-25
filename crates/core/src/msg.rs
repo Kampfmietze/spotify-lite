@@ -42,7 +42,11 @@ pub enum EngineEvent {
         shuffle: bool,
         repeat: Repeat,
     },
-    Queue(Vec<Arc<Track>>),
+    /// `own`: So viele stehen vorn, weil sie jemand ausgesucht hat. Den Rest empfiehlt Spotify.
+    Queue {
+        tracks: Vec<Arc<Track>>,
+        own: usize,
+    },
     /// Spotify oder Soloist hat einen Befehl abgelehnt.
     Rejected(Box<str>),
     Stopped {

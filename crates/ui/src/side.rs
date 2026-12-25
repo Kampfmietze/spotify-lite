@@ -7,15 +7,15 @@ use egui::{Id, Rect, Role, Sense, Ui, WidgetInfo, pos2, vec2};
 use lite_core::{Action, Load, Side, Track, style, text};
 use std::sync::Arc;
 
-pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
+pub fn show(ui: &mut Ui, pane: Rect, side: Side, cx: &mut Cx<'_>) {
     let store = cx.store;
-    let title = match store.side {
+    let title = match side {
         Side::Now => text::NOW,
         Side::Queue => text::QUEUE,
         Side::Devices => text::DEVICES,
     };
     widgets::text(ui.painter(), pane.min + vec2(16.0, 16.0), title, style::PANE_TITLE, 1.0, 220.0);
-    let closable = store.side != Side::Now || store.side_open;
+    let closable = side != Side::Now || store.side_open;
     if closable {
         let r = square(pos2(pane.right() - 28.0, pane.top() + 28.0), 32.0);
         if widgets::icon_button(ui, Id::unique("side-close"), r, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent)
@@ -25,7 +25,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         }
     }
     let top = pane.top() + 52.0;
-    match store.side {
+    match side {
         Side::Now => now::now(ui, pane, top, cx),
         Side::Queue => queue(ui, pane, top, cx),
         Side::Devices => devices(ui, pane, top, cx),
@@ -69,6 +69,9 @@ fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, rest: &[Arc<Track>], cx: &
     });
 }
 
+/// Platz für „Empfohlen“ über den Empfehlungen
+const HEAD: f32 = 40.0;
+
 fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     let store = cx.store;
     let x = pane.left() + 16.0;
@@ -91,13 +94,28 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     } else {
         let list = Rect::from_min_max(pos2(pane.left(), y), pos2(pane.right(), foot));
         let q: &[Arc<Track>] = &store.queue;
-        widgets::scroll(ui, Id::unique("queue"), list, q.len() as f32 * style::ROW_H, |ui, a| {
-            crate::tracks::block(ui, a, a.top, style::ROW_H, q.len());
-            for i in a.rows(a.top, style::ROW_H, q.len()) {
-                let r =
-                    Rect::from_min_size(pos2(a.left(), a.top + i as f32 * style::ROW_H), vec2(a.width(), style::ROW_H));
-                let id = Id::unique(("queue", i));
-                widgets::scoped(ui, id, r, |ui| small_row(ui, id.with("row"), r, &q[i], &q[i..], cx));
+        let own = store.queue_own.min(q.len());
+        let head = if own < q.len() { HEAD } else { 0.0 };
+        widgets::scroll(ui, Id::unique("queue"), list, q.len() as f32 * style::ROW_H + head, |ui, a| {
+            let split = a.top + own as f32 * style::ROW_H;
+            if head > 0.0 {
+                let r = Rect::from_min_size(pos2(x, split), vec2(w, HEAD));
+                if r.intersects(a.view) {
+                    widgets::scoped(ui, Id::unique("queue-recommended"), r, |ui| {
+                        let at = pos2(x, r.bottom() - 28.0);
+                        widgets::text(ui.painter(), at, text::RECOMMENDED, style::BODY_STRONG, 1.0, w);
+                    });
+                }
+            }
+            for (first, y0, n) in [(0, a.top, own), (own, split + head, q.len() - own)] {
+                crate::tracks::block(ui, a, y0, style::ROW_H, n);
+                for k in a.rows(y0, style::ROW_H, n) {
+                    let at = pos2(a.left(), y0 + k as f32 * style::ROW_H);
+                    let r = Rect::from_min_size(at, vec2(a.width(), style::ROW_H));
+                    let i = first + k;
+                    let id = Id::unique(("queue", i));
+                    widgets::scoped(ui, id, r, |ui| small_row(ui, id.with("row"), r, &q[i], &q[i..], cx));
+                }
             }
         });
     }
