@@ -1,70 +1,32 @@
 # Spotify Lite
 
-Eine native Spotify-App für Windows 11, komplett in Rust. Privat, nur für diesen Rechner: kein öffentliches Repo, kein veröffentlichter Build.
+A small, native Spotify player for Windows 11. Written in Rust, no browser inside.
 
-## Einrichten (einmalig, mit Spotify Premium)
+About 130 MB of RAM in daily use, plus 40 MB for Spotify's own playback engine. No CPU load when idle.
 
-Starte **Spotify Lite** über die Taskleiste oder das Startmenü. Die App führt durch drei Schritte.
+## Requirements
 
-**1. Konto verbinden**
-1. Klick auf „Dashboard öffnen“ und dort auf „Create app“.
-2. Name und Beschreibung sind frei. Der Name darf nicht mit „Spot“ beginnen.
-3. Trag als Redirect-URI genau `http://127.0.0.1:8898/callback` ein (in der App lässt sie sich kopieren).
-4. Wähl „Web API“ und speichere.
-5. Kopier die **Client ID** in die App und klick auf „Anmelden“. Das Client Secret wird nicht gebraucht.
+- Windows 11
+- Spotify Premium
+- [Rust](https://rustup.rs) and the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (C++)
 
-**2. Soloist laden**
-1. Klick auf „Soloist laden“. Die App holt Spotifys Player direkt von Spotify.
-2. Klick auf „Soloist-Seite öffnen“, erzeuge einen Schlüssel und füg ihn in die App ein. Gib ihn niemandem.
+## Install
 
-**3. Gerät koppeln**
-1. Öffne die Spotify-App auf diesem Rechner und spiel einen Titel.
-2. Wähl dort in der Geräteliste „Spotify Lite“. Fragt die Windows-Firewall nach, erlaube private Netzwerke.
-3. Klick in Spotify Lite auf „Fertig“. Die Spotify-App kannst du danach schließen.
-
-Soloist läuft 90 Tage nach seinem Baudatum ab. Spotify Lite weist ab 14 Tagen vorher darauf hin und lädt auf Klick die neue Fassung. Die Anmeldung bei Spotify gilt 180 Tage.
-
-## Tasten
-
-| Taste | Wirkung |
-|---|---|
-| Leertaste | Play und Pause |
-| Strg+← / Strg+→ | Titel zurück und vor |
-| Strg+K | Suche |
-| L, Q, M | Lyrics, Warteschlange, stumm |
-| Esc | schließt, was offen ist |
-| Maustasten 4 und 5 | zurück und vor |
-
-Klick markiert, Doppelklick spielt, Rechtsklick öffnet das Menü. Titel lassen sich auf Playlists in der Bibliothek ziehen.
-
-## Wo liegt was?
-
-| Ort | Inhalt |
-|---|---|
-| `%APPDATA%\Spotify Lite\settings.json` | Farben, Lautstärke, Client ID |
-| `%LOCALAPPDATA%\Spotify Lite\cache` | Cover, Lyrics, Bibliothek |
-| `%LOCALAPPDATA%\Spotify Lite\soloist` | Soloist, sein Schlüssel und sein Zwischenspeicher |
-| Windows-Anmeldeinformationen, „Spotify Lite“ | Anmeldung bei Spotify |
-| `%APPDATA%\Spotify Lite\spotify-logo.png` | optional: weißes Spotify-Logo von [Spotifys Gestaltungsseite](https://developer.spotify.com/documentation/design). Ohne die Datei steht dort Text |
-
-## Demo ohne Konto
-
-```
-spotify-lite --demo
-spotify-lite --demo --farben Nordsee
-spotify-lite --demo --shot lyrics bild.png
-spotify-lite --demo --szenario 30          # Messlauf: RAM und CPU über 30 Minuten Musik
-```
-
-## Bauen
-
-Braucht Rust `nightly` (steht in `rust-toolchain.toml`) und die Visual Studio Build Tools.
-
-```
+```powershell
+git clone https://github.com/Kampfmietze/spotify-lite.git
+cd spotify-lite
 cargo build --release
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
 ```
 
-Spotify Lite darf dabei offen sein: Die neue Fassung liegt dann bereit und gilt ab dem nächsten Start.
+Open **Spotify Lite** from the Start menu. It walks you through the setup once:
 
-`tools/anheften.py` heftet Spotify Lite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.
+1. **Connect:** create a "Web API" app in the [Spotify dashboard](https://developer.spotify.com/dashboard). Its name must not start with "Spot". Use the redirect URI `http://127.0.0.1:8898/callback`, then paste the Client ID.
+2. **Load the player:** the app downloads it from Spotify and asks for a key.
+3. **Pair:** play a song in the official Spotify app and pick "Spotify Lite" as the device.
+
+No `.env` file and no client secret. Your login stays in the Windows Credential Manager.
+
+---
+
+The interface is in German. [Full guide](docs/ANLEITUNG.md) · [Third-party licenses](THIRD_PARTY.md)

@@ -4,3 +4,8 @@ spikes/**/target/
 *.zip
 shots/
 .claude/
+.env
+.env.*
+*.pem
+*.key
+settings.json
