@@ -57,6 +57,8 @@ struct App {
     shot: Option<shot::Shot>,
     scenario: Option<szenario::Scenario>,
     cleanup: umzug::Cleanup,
+    /// Das Setup möchte, dass die App sich an die Taskleiste heften lässt.
+    pin: bool,
     out: Vec<Action>,
 }
 
@@ -136,6 +138,7 @@ impl App {
                 .filter(|_| args.demo)
                 .map(|m| szenario::Scenario::new(m, matches!(args.calm, Some(shot::CalmArg::On)))),
             cleanup: umzug::Cleanup::new(),
+            pin: !args.demo && win::wants_pin(),
             out: Vec::new(),
         })
     }
@@ -452,6 +455,15 @@ impl eframe::App for App {
             ctx.request_repaint();
         } else {
             self.schedule(&ctx, focused);
+        }
+        if self.pin && focused {
+            // Erst wenn das Fenster steht, sonst lehnt Windows ab.
+            if ctx.input(|i| i.time) > 1.5 {
+                self.pin = false;
+                win::ask_to_pin();
+            } else {
+                ctx.request_repaint_after_secs(0.5);
+            }
         }
         if let Some(m) = &mut self.scenario
             && m.frame(&mut self.logic, self.textures.bytes(), dt)

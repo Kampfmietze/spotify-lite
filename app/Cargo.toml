@@ -25,6 +25,7 @@ image = { workspace = true, features = ["png"] }
 memmap2.workspace = true
 souvlaki.workspace = true
 raw-window-handle.workspace = true
+windows.workspace = true
 windows-sys.workspace = true
 
 [lints]

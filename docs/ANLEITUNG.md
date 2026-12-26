@@ -68,3 +68,5 @@ powershell -ExecutionPolicy Bypass -File tools\install.ps1
 Spotify Lite darf dabei offen sein: Die neue Fassung liegt dann bereit und gilt ab dem nächsten Start.
 
 `tools/anheften.py` heftet Spotify Lite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.
+
+`tools/setup.ps1` baut das Setup nach `target\setup`. Für ein neues Release: Version in `Cargo.toml` erhöhen, committen, dann `git tag v0.2.0` und `git push origin v0.2.0`. GitHub baut den Rest. Liegt dort eine neuere Fassung, lädt auch ein älteres Setup diese. Das klappt nur, solange das Repo öffentlich ist; sonst nimmt das Setup die mitgelieferte Fassung.

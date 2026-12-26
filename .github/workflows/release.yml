@@ -1,0 +1,19 @@
+# Ein Tag wie v0.1.0 baut das Setup und legt es unter Releases ab.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - run: powershell -ExecutionPolicy Bypass -File tools\setup.ps1
+      - name: Tag und Version müssen zusammenpassen
+        run: if ("v$((Get-Content target\setup\latest.txt).Split(' ')[0])" -ne $env:GITHUB_REF_NAME) { throw "Version in Cargo.toml passt nicht zum Tag." }
+      - run: gh release create $env:GITHUB_REF_NAME (Get-ChildItem target\setup -File).FullName --title "Spotify Lite $env:GITHUB_REF_NAME" --notes "Download and run **Spotify-Lite-Setup.exe**. Windows 11 and Spotify Premium required."
+        env:
+          GH_TOKEN: ${{ github.token }}

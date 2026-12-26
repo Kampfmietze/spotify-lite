@@ -86,6 +86,23 @@ pub fn first_instance(title: &str) -> bool {
         false
     }
 }
+/// Diese leere Datei legt das Setup neben die exe, wenn „An Taskleiste anheften“ gewählt war. Anfragen darf nur die App
+/// selbst, nicht das Setup.
+fn pin_note() -> Option<std::path::PathBuf> {
+    std::env::current_exe().ok().map(|e| e.with_file_name("anheften")).filter(|p| p.is_file())
+}
+pub fn wants_pin() -> bool {
+    pin_note().is_some()
+}
+/// Windows fragt selbst noch einmal nach. Ist die App schon angeheftet, passiert nichts. Braucht den UI-Thread und ein
+/// Fenster im Vordergrund. Ging die Anfrage nicht hinaus, bleibt die Datei für den nächsten Start liegen.
+pub fn ask_to_pin() {
+    let asked = windows::UI::Shell::TaskbarManager::GetDefault()
+        .and_then(|t| Ok(t.IsPinningAllowed()? && t.RequestPinCurrentAppAsync().is_ok()));
+    if let (Ok(true), Some(p)) = (asked, pin_note()) {
+        let _ = std::fs::remove_file(p);
+    }
+}
 /// Platz für ein Fenster auf einem Bildschirm rechts oder links neben dem Hauptbildschirm.
 pub fn side_screen() -> Option<[f32; 2]> {
     // SAFETY: reine Abfragen ohne Zeiger
