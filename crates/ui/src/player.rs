@@ -37,7 +37,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         let saved = store.saved.contains(&t.uri());
         let artist_w = widgets::galley(ui.painter(), &t.artist_line(), style::SMALL, ink(1.0), w).size().x;
         let h = square(pos2(x + name_w.max(artist_w) + 24.0, cy), 32.0);
-        let i = Icon::new(icon::HEART, if saved { text::UNLIKE } else { text::LIKE }).size(18.0).on(saved);
+        let i = Icon::new(icon::HEART, if saved { text::t().unlike } else { text::t().like }).size(18.0).on(saved);
         if widgets::icon_button(ui, Id::unique("player-heart"), h, &i, cx.accent).clicked() {
             cx.act(Action::SetSaved(vec![t.uri()], !saved));
         }
@@ -53,22 +53,25 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         )
         .clicked()
     };
-    if btn(ui, "shuffle", -108.0, Icon::new(icon::SHUFFLE, text::SHUFFLE).plate().on(pb.shuffle), cx) {
+    if btn(ui, "shuffle", -108.0, Icon::new(icon::SHUFFLE, text::t().shuffle).plate().on(pb.shuffle), cx) {
         cx.act(Action::ToggleShuffle);
     }
-    if btn(ui, "prev", -58.0, Icon::new(icon::SKIP_BACK, text::PREV).size(22.0), cx) {
+    if btn(ui, "prev", -58.0, Icon::new(icon::SKIP_BACK, text::t().prev).size(22.0), cx) {
         cx.act(Action::Prev);
     }
-    if btn(ui, "next", 58.0, Icon::new(icon::SKIP_FORWARD, text::NEXT).size(22.0), cx) {
+    if btn(ui, "next", 58.0, Icon::new(icon::SKIP_FORWARD, text::t().next).size(22.0), cx) {
         cx.act(Action::Next);
     }
-    let rep =
-        if pb.repeat == Repeat::Track { (icon::REPEAT_ONCE, text::REPEAT_ONE) } else { (icon::REPEAT, text::REPEAT) };
+    let rep = if pb.repeat == Repeat::Track {
+        (icon::REPEAT_ONCE, text::t().repeat_one)
+    } else {
+        (icon::REPEAT, text::t().repeat)
+    };
     if btn(ui, "repeat", 108.0, Icon::new(rep.0, rep.1).plate().on(pb.repeat != Repeat::Off), cx) {
         cx.act(Action::CycleRepeat);
     }
     let playing = matches!(pb.status, PlayStatus::Playing | PlayStatus::Buffering);
-    let label = if playing { text::PAUSE } else { text::PLAY };
+    let label = if playing { text::t().pause } else { text::t().play };
     if ready {
         if widgets::play_button(ui, Id::unique("player-play"), pos2(mid, cy), 44.0, playing, label, cx).clicked() {
             cx.act(Action::TogglePlay);
@@ -96,7 +99,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let mut x = p.right() - style::S16 - vol_w;
     let track = Rect::from_center_size(pos2(x + vol_w / 2.0, cy), vec2(vol_w, 24.0));
     let s = Slider {
-        label: text::VOLUME,
+        label: text::t().volume,
         value: f32::from(pb.volume) / 100.0,
         step: style::VOLUME_WHEEL as f32 / 100.0,
         spoken: f64::from(pb.volume),
@@ -112,9 +115,9 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     r.on_hover_text(text::percent(volume.unwrap_or(pb.volume)));
     x -= 20.0;
     let (g, label) = match pb.volume {
-        0 => (icon::SPEAKER_X, text::UNMUTE),
-        1..=49 => (icon::SPEAKER_LOW, text::MUTE),
-        _ => (icon::SPEAKER_HIGH, text::MUTE),
+        0 => (icon::SPEAKER_X, text::t().unmute),
+        1..=49 => (icon::SPEAKER_LOW, text::t().mute),
+        _ => (icon::SPEAKER_HIGH, text::t().mute),
     };
     if widgets::icon_button(ui, Id::unique("mute"), square(pos2(x, cy), 36.0), &Icon::new(g, label), cx.accent)
         .clicked()
@@ -124,9 +127,14 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let wide = l.window.width() >= style::BP_NOW;
     let shows = |s: Side| store.side == s && !store.lyrics_big && (wide || store.side_open);
     let icons = [
-        (icon::DEVICES, text::DEVICES, shows(Side::Devices) || (ready && !pb.here), Action::ShowSide(Side::Devices)),
-        (icon::QUEUE, text::QUEUE, shows(Side::Queue), Action::ShowSide(Side::Queue)),
-        (icon::MICROPHONE_STAGE, text::LYRICS, store.lyrics_big, Action::ToggleLyrics),
+        (
+            icon::DEVICES,
+            text::t().devices,
+            shows(Side::Devices) || (ready && !pb.here),
+            Action::ShowSide(Side::Devices),
+        ),
+        (icon::QUEUE, text::t().queue, shows(Side::Queue), Action::ShowSide(Side::Queue)),
+        (icon::MICROPHONE_STAGE, text::t().lyrics, store.lyrics_big, Action::ToggleLyrics),
     ];
     for (g, label, on, a) in icons {
         x -= 40.0;
@@ -150,7 +158,7 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             ui,
             Id::unique("right-now"),
             square(pos2(x, cy), 36.0),
-            &Icon::new(icon::MUSIC_NOTES, text::NOW).plate().on(on),
+            &Icon::new(icon::MUSIC_NOTES, text::t().now).plate().on(on),
             cx.accent,
         )
         .clicked()
@@ -174,7 +182,7 @@ fn soundbar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let now = cx.store.playback.position_ms(cx.store.now_ms);
     r.widget_info(|| WidgetInfo {
         role: Role::Slider,
-        ..WidgetInfo::slider(true, now as f64 / 1000.0, text::POSITION)
+        ..WidgetInfo::slider(true, now as f64 / 1000.0, text::t().position)
     });
     cx.view.bar_hover = widgets::hover_t(ui, id, r.hovered() || r.dragged());
     let at = |x: f32| ((x - p.left()) / p.width()).clamp(0.0, 1.0);

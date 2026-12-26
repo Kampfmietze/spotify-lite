@@ -1,5 +1,5 @@
 //! `%APPDATA%\Spotify Lite\settings.json`. Hier steht nie ein Token oder Schlüssel.
-use crate::color::ColorSettings;
+use crate::{color::ColorSettings, text::Lang};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
@@ -34,6 +34,11 @@ fn see_through<'de, D: serde::Deserializer<'de>>(d: D) -> Result<SeeThrough, D::
     })
 }
 
+/// Ein unbekanntes Kürzel darf nicht die übrigen Einstellungen kosten.
+fn language<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Lang>, D::Error> {
+    Ok(Option::<String>::deserialize(d)?.and_then(|s| Lang::from_code(&s)))
+}
+
 /// Stärke des Lichts in der Ruheansicht
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum CalmLight {
@@ -60,6 +65,9 @@ impl Default for CalmSettings {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// `None`: wie Windows
+    #[serde(deserialize_with = "language")]
+    pub language: Option<Lang>,
     pub colors: ColorSettings,
     #[serde(deserialize_with = "see_through")]
     pub see_through: SeeThrough,
@@ -72,6 +80,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            language: None,
             colors: ColorSettings::default(),
             see_through: SeeThrough::default(),
             calm: CalmSettings::default(),
@@ -109,6 +118,16 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sprache_bleibt_und_unbekannte_schadet_nicht() {
+        let read = |s: &str| serde_json::from_str::<Settings>(s).ok().map(|s| (s.language, s.volume));
+        assert_eq!(read(r#"{"volume":5}"#), Some((None, 5)));
+        assert_eq!(read(r#"{"language":"xx","volume":5}"#), Some((None, 5)));
+        for l in Lang::ALL {
+            let s = Settings { language: Some(*l), volume: 5, ..Settings::default() };
+            assert_eq!(serde_json::to_string(&s).ok().as_deref().and_then(read), Some((Some(*l), 5)));
+        }
+    }
     #[test]
     fn alte_durchsicht_wird_uebernommen() {
         let read = |s: &str| serde_json::from_str::<Settings>(s).map(|s| s.see_through).ok();

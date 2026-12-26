@@ -1,6 +1,6 @@
 //! Alles, was `soloist.exe` startet: Aufruf, Job-Objekt, Schlüssel und Versionsabfrage.
 use crate::EngineConfig;
-use lite_core::{Fault, SecretText};
+use lite_core::{Fault, SecretText, text};
 use std::{
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle},
@@ -105,9 +105,9 @@ pub async fn save_key(exe: &Path, data_dir: &Path, key: &SecretText) -> Result<(
     let other = |text: &str| Fault::Other(text.into());
     let key = key.0.trim();
     if key.is_empty() || key.len() > 4096 || !key.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err(other("Der Schlüssel ist leer oder enthält ungültige Zeichen."));
+        return Err(other(text::t().e_key));
     }
-    let failed = || other("Soloist konnte den Schlüssel nicht speichern.");
+    let failed = || other(text::t().e_key_save);
     if !exe.is_file() {
         return Err(Fault::SoloistMissing);
     }

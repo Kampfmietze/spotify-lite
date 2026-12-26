@@ -137,7 +137,7 @@ fn item(kind: Kind, n: usize) -> Item {
 }
 fn page(ctx: Context) -> TrackPage {
     let (name, by, by_artist, year, cov, list): (&str, &str, _, _, _, Vec<usize>) = match ctx {
-        Context::Liked => (text::LIKED, "", None, None, Covers::default(), (0..40).map(|i| i * 3 + 1).collect()),
+        Context::Liked => (text::t().liked, "", None, None, Covers::default(), (0..40).map(|i| i * 3 + 1).collect()),
         Context::Uri(u) if u.kind == Kind::Album => {
             let a = (0..ALBUMS.len()).find(|n| id(2, *n) == u.id).unwrap_or(0);
             let ar = artist_ref(a);

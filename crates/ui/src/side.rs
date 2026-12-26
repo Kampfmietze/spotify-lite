@@ -10,16 +10,22 @@ use std::sync::Arc;
 pub fn show(ui: &mut Ui, pane: Rect, side: Side, cx: &mut Cx<'_>) {
     let store = cx.store;
     let title = match side {
-        Side::Now => text::NOW,
-        Side::Queue => text::QUEUE,
-        Side::Devices => text::DEVICES,
+        Side::Now => text::t().now,
+        Side::Queue => text::t().queue,
+        Side::Devices => text::t().devices,
     };
     widgets::text(ui.painter(), pane.min + vec2(16.0, 16.0), title, style::PANE_TITLE, 1.0, 220.0);
     let closable = side != Side::Now || store.side_open;
     if closable {
         let r = square(pos2(pane.right() - 28.0, pane.top() + 28.0), 32.0);
-        if widgets::icon_button(ui, Id::unique("side-close"), r, &Icon::new(icon::X, text::CLOSE).size(16.0), cx.accent)
-            .clicked()
+        if widgets::icon_button(
+            ui,
+            Id::unique("side-close"),
+            r,
+            &Icon::new(icon::X, text::t().close).size(16.0),
+            cx.accent,
+        )
+        .clicked()
         {
             cx.act(Action::CloseSide);
         }
@@ -60,7 +66,7 @@ fn small_row(ui: &mut Ui, id: Id, r: Rect, t: &Track, rest: &[Arc<Track>], cx: &
         });
     }
     widgets::context_menu(&resp, cx, |ui, cx| {
-        if widgets::menu_item(ui, text::ENQUEUE, true, cx) {
+        if widgets::menu_item(ui, text::t().enqueue, true, cx) {
             cx.act(Action::Enqueue(vec![t.uri()]));
             ui.close();
         }
@@ -90,7 +96,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
         y += style::ROW_H + style::S8;
     }
     if store.queue.is_empty() {
-        widgets::empty(ui, pos2(x, y + 8.0), w, None, text::EMPTY_QUEUE);
+        widgets::empty(ui, pos2(x, y + 8.0), w, None, text::t().empty_queue);
     } else {
         let list = Rect::from_min_max(pos2(pane.left(), y), pos2(pane.right(), foot));
         let q: &[Arc<Track>] = &store.queue;
@@ -103,7 +109,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
                 if r.intersects(a.view) {
                     widgets::scoped(ui, Id::unique("queue-recommended"), r, |ui| {
                         let at = pos2(x, r.bottom() - 28.0);
-                        widgets::text(ui.painter(), at, text::RECOMMENDED, style::BODY_STRONG, 1.0, w);
+                        widgets::text(ui.painter(), at, text::t().recommended, style::BODY_STRONG, 1.0, w);
                     });
                 }
             }
@@ -119,7 +125,7 @@ fn queue(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
             }
         });
     }
-    widgets::paragraph(ui.painter(), pos2(x, foot + 6.0), text::QUEUE_NOTE, style::TINY, style::TEXT_DIM, w);
+    widgets::paragraph(ui.painter(), pos2(x, foot + 6.0), text::t().queue_note, style::TINY, style::TEXT_DIM, w);
 }
 
 fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
@@ -151,7 +157,7 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
                     widgets::text(
                         ui.painter(),
                         pos2(r.left() + 52.0, r.top() + 27.0),
-                        text::THIS_DEVICE,
+                        text::t().this_device,
                         style::SMALL,
                         style::TEXT_DIM,
                         w - 52.0,
@@ -164,15 +170,17 @@ fn devices(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
             }
         }
         Load::Failed(f) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::WARNING_CIRCLE), &text::fault(f)),
-        Load::Loading | Load::Idle => y += widgets::empty(ui, pos2(x, y + 8.0), w, None, text::LOADING),
-        Load::Ready(_) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::DEVICES), text::NO_DEVICES),
+        Load::Loading | Load::Idle => y += widgets::empty(ui, pos2(x, y + 8.0), w, None, text::t().loading),
+        Load::Ready(_) => y += widgets::empty(ui, pos2(x, y + 8.0), w, Some(icon::DEVICES), text::t().no_devices),
     }
-    if widgets::button(ui, Id::unique("devices-refresh"), pos2(x, y + 24.0), text::REFRESH, false, true, cx).clicked() {
+    if widgets::button(ui, Id::unique("devices-refresh"), pos2(x, y + 24.0), text::t().refresh, false, true, cx)
+        .clicked()
+    {
         cx.act(Action::RefreshDevices);
     }
     if store.me.is_some() {
         let b = pos2(x, pane.bottom() - 48.0);
-        if widgets::button(ui, Id::unique("sign-out"), b, text::SIGN_OUT, false, true, cx).clicked() {
+        if widgets::button(ui, Id::unique("sign-out"), b, text::t().sign_out, false, true, cx).clicked() {
             cx.act(Action::SignOut);
         }
     }

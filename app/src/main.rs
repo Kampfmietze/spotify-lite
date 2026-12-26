@@ -10,6 +10,7 @@ mod shot;
 mod szenario;
 mod textures;
 mod umzug;
+mod update;
 mod win;
 
 use backend::Backend;
@@ -42,7 +43,8 @@ struct App {
     acrylic_shown: bool,
     /// Transparenzeffekte in Windows
     clear: bool,
-    wide_fonts: bool,
+    /// Geladene Schriften: auch die großen, und für welche Sprache
+    fonts: (bool, Lang),
     cover_url: String,
     still_since: Instant,
     slow_check: Instant,
@@ -70,7 +72,6 @@ impl App {
             _ => 0,
         };
         win::set_icon(hwnd);
-        fonts::install(&cc.egui_ctx, false);
         // Strg+Plus würde das Fenster rechnerisch unter die Mindestgröße schieben.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut settings = if args.demo { Settings::default() } else { Settings::load() };
@@ -78,6 +79,8 @@ impl App {
             umzug::take_over_sign_in(settings.client_id.as_deref());
         }
         args.apply(&mut settings);
+        text::set(settings.language.unwrap_or_else(win::language));
+        fonts::install(&cc.egui_ctx, text::lang().wide(), text::lang());
         let acrylic = args.shot.is_none() && win::acrylic(hwnd);
         let (tx, events) = mpsc::channel();
         let ctx = cc.egui_ctx.clone();
@@ -87,6 +90,9 @@ impl App {
             }
         });
         let backend = if args.demo { None } else { Some(Backend::start(&settings, sink, hwnd)?) };
+        if let Some(b) = backend.as_ref().filter(|_| args.shot.is_none() && args.scenario.is_none()) {
+            b.handle().spawn(update::at_start(b.client.clone(), b.sink.clone()));
+        }
         let art = backend.as_ref().map(|b| {
             let ctx = cc.egui_ctx.clone();
             lite_artwork::Artwork::start(
@@ -119,7 +125,7 @@ impl App {
             acrylic,
             acrylic_shown: acrylic,
             clear: win::transparency_on(),
-            wide_fonts: false,
+            fonts: (text::lang().wide(), text::lang()),
             cover_url: String::new(),
             still_since: now,
             slow_check: now,
@@ -328,9 +334,11 @@ impl eframe::App for App {
         let dt = self.last.elapsed().as_secs_f32();
         self.last = Instant::now();
         self.textures.poll();
-        if self.logic.wants_wide_fonts && !self.wide_fonts {
-            self.wide_fonts = true;
-            fonts::install(&ctx, true);
+        let lang = text::lang();
+        let fonts = (self.fonts.0 || lang.wide() || self.logic.wants_wide_fonts || self.view.wide_fonts, lang);
+        if fonts != self.fonts {
+            self.fonts = fonts;
+            fonts::install(&ctx, fonts.0, lang);
         }
         self.logic.store.maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         let dt = if let Some(s) = &self.shot {
@@ -448,6 +456,9 @@ impl eframe::App for App {
         for a in std::mem::take(&mut self.out) {
             self.logic.act(a);
         }
+        if self.logic.store.restart {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         if let Some(s) = &mut self.shot {
             if s.frame(&ctx) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -488,6 +499,9 @@ impl eframe::App for App {
         self.logic.flush();
         if let Some(b) = &mut self.logic.backend {
             b.shutdown();
+            if self.logic.store.restart {
+                update::start_again();
+            }
         }
         // Netzabfragen und Aufträge im Hintergrund nicht abwarten; Dateien schreibt hier niemand mehr.
         std::process::exit(0);

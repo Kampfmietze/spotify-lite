@@ -88,6 +88,10 @@ pub struct Store {
     pub fault: Option<Fault>,
     /// Tage bis Soloist abläuft, nur gesetzt ab 14 Tagen vorher.
     pub soloist_days_left: Option<u32>,
+    /// Diese neuere Fassung liegt bereit.
+    pub update: Option<Box<str>>,
+    /// Nach dem Schließen gleich wieder starten
+    pub restart: bool,
     /// Animationen in Windows eingeschaltet?
     pub animate: bool,
     pub maximized: bool,
@@ -132,6 +136,8 @@ impl Store {
             notices: Vec::new(),
             fault: None,
             soloist_days_left: None,
+            update: None,
+            restart: false,
             animate: true,
             maximized: false,
             demo: false,
@@ -188,6 +194,11 @@ pub enum Action {
     SetColors(ColorSettings),
     SetSeeThrough(SeeThrough),
     SetCalm(CalmSettings),
+    /// `None`: wie Windows
+    SetLanguage(Option<crate::Lang>),
+    /// Mit der neuen Fassung weitermachen
+    Restart,
+    HideUpdate,
     SelectDevice(Box<str>),
     RefreshDevices,
     CopyLink(Uri),

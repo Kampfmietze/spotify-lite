@@ -1,4 +1,4 @@
-//! B11: Farbfeld mit beiden Modi.
+//! B11: Einstellungen. Sprache, Farben mit beiden Modi, Durchsicht, Ruheansicht.
 use crate::{
     Cx, DialogKind, Layout, frame, icon,
     widgets::{self, Icon, Slider, ink, rgb, square, white},
@@ -6,7 +6,9 @@ use crate::{
 use egui::{
     Color32, Id, Mesh, Order, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use lite_core::{Action, CalmLight, ColorMode, Combo, HueSat, Oklab, PRESETS, Palette, SeeThrough, color, style, text};
+use lite_core::{
+    Action, CalmLight, ColorMode, Combo, HueSat, Lang, Oklab, PRESETS, Palette, SeeThrough, color, style, text,
+};
 
 const PAD: f32 = 16.0;
 
@@ -25,8 +27,8 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
     let own = store.settings.colors.mode == ColorMode::Own;
     let combos = PRESETS.len() + store.settings.colors.saved.len();
-    // Kopf mit Titel und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
-    let head = 48.0 + 28.0 + style::S8;
+    // Kopf mit Titel, Sprache und Modus, darunter der Inhalt; ist das Fenster zu niedrig, rollt der Inhalt.
+    let head = 48.0 + LANGUAGE_H + 28.0 + style::S8;
     let body = if own { style::S8 + combos.div_ceil(3) as f32 * 84.0 + 324.0 } else { 196.0 } + CALM_H;
     let h = head + body;
     let w = style::COLOR_PANEL_W;
@@ -44,13 +46,16 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             ui.multiply_opacity(cx.view.opacity * t);
             ui.allocate_rect(r, Sense::click());
             widgets::popup(ui.painter(), r, style::POPUP_RADIUS, &store.palette);
-            widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::COLORS, style::PANE_TITLE, 1.0, 200.0);
+            widgets::text(ui.painter(), r.min + vec2(PAD, 14.0), text::t().settings, style::PANE_TITLE, 1.0, 200.0);
+            let g = widgets::galley(ui.painter(), env!("CARGO_PKG_VERSION"), style::SMALL, ink(style::TEXT_DIM), 60.0);
+            let at = pos2(r.right() - 48.0 - g.size().x, r.top() + 26.0 - g.size().y / 2.0);
+            widgets::put(ui.painter(), at, g, ink(style::TEXT_DIM));
             let x = square(pos2(r.right() - 26.0, r.top() + 26.0), 32.0);
             if widgets::icon_button(
                 ui,
                 Id::unique("colors-close"),
                 x,
-                &Icon::new(icon::X, text::CLOSE).size(16.0),
+                &Icon::new(icon::X, text::t().close).size(16.0),
                 cx.accent,
             )
             .clicked()
@@ -59,9 +64,12 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                 cx.act(Action::ToggleColorPanel);
             }
             let mut s = store.settings.colors.clone();
-            let y = r.top() + 48.0;
-            let a = widgets::chip(ui, Id::unique("mode-cover"), pos2(r.left() + 8.0, y), text::COLORS_COVER, !own, cx);
-            let b = widgets::chip(ui, Id::unique("mode-own"), pos2(a.rect.right() + 4.0, y), text::COLORS_OWN, own, cx);
+            language(ui, r, r.top() + 48.0, cx);
+            let y = r.top() + 48.0 + LANGUAGE_H;
+            let a =
+                widgets::chip(ui, Id::unique("mode-cover"), pos2(r.left() + 8.0, y), text::t().colors_cover, !own, cx);
+            let b =
+                widgets::chip(ui, Id::unique("mode-own"), pos2(a.rect.right() + 4.0, y), text::t().colors_own, own, cx);
             if a.clicked() {
                 s.mode = ColorMode::Cover;
             }
@@ -79,13 +87,13 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                 // Durchsicht gilt in beiden Modi
                 let at = pos2(r.left() + PAD, a.top + body - CALM_H - 60.0);
                 let levels = [
-                    (text::LEVEL_OFF, SeeThrough::Off),
-                    (text::LEVEL_SOFT, SeeThrough::Soft),
-                    (text::LEVEL_MEDIUM, SeeThrough::Medium),
-                    (text::LEVEL_STRONG, SeeThrough::Strong),
-                    (text::LEVEL_MAX, SeeThrough::Max),
+                    (text::t().level_off, SeeThrough::Off),
+                    (text::t().level_soft, SeeThrough::Soft),
+                    (text::t().level_medium, SeeThrough::Medium),
+                    (text::t().level_strong, SeeThrough::Strong),
+                    (text::t().level_max, SeeThrough::Max),
                 ];
-                widgets::text(ui.painter(), at, text::SEE_THROUGH, style::SMALL, style::TEXT_DIM, 200.0);
+                widgets::text(ui.painter(), at, text::t().see_through, style::SMALL, style::TEXT_DIM, 200.0);
                 let now = store.settings.see_through;
                 if let Some(l) = chips(ui, "see-through", at + vec2(-8.0, 20.0), &levels, now, true, cx) {
                     cx.act(Action::SetSeeThrough(l));
@@ -105,6 +113,47 @@ pub fn show(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
 }
 
+/// Höhe der Zeile „Sprache“ samt Trennlinie
+const LANGUAGE_H: f32 = 48.0;
+
+/// Sprache wie in der Spotify-App: Beschriftung links, Auswahl rechts. Gilt sofort.
+fn language(ui: &Ui, r: Rect, y: f32, cx: &mut Cx<'_>) {
+    let now = cx.store.settings.language;
+    let label = now.map_or(text::t().language_auto, Lang::name);
+    widgets::text(ui.painter(), pos2(r.left() + PAD, y + 4.0), text::t().language, style::BODY, 1.0, 110.0);
+    let g = widgets::galley(ui.painter(), label, style::SMALL, ink(1.0), 140.0);
+    let w = g.size().x + 40.0;
+    let b = Rect::from_min_size(pos2(r.right() - PAD - w, y), vec2(w, 28.0));
+    let resp = ui.interact(b, Id::unique("language"), Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{}: {label}", text::t().language)));
+    ui.painter().rect_filled(b, 6.0, white(style::FILL_HOVER));
+    widgets::state_fill(ui, &resp, b, 6.0, false);
+    widgets::focus_ring(ui, &resp, b, 6.0, cx.accent);
+    widgets::put(ui.painter(), pos2(b.left() + 12.0, b.center().y - g.size().y / 2.0), g, ink(1.0));
+    widgets::glyph(ui.painter(), pos2(b.right() - 14.0, b.center().y), icon::CARET_DOWN, 12.0, false, ink(1.0));
+    // Die Schriften sollen da sein, bevor die Liste aufgeht.
+    cx.view.wide_fonts |= resp.hovered() || resp.has_focus() || resp.clicked();
+    egui::Popup::menu(&resp).align(egui::RectAlign::BOTTOM_END).width(208.0).show(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        ui.set_width(208.0);
+        // Kürzer als das Feld darunter: Ein Klick auf einen Eintrag soll nicht als Klick daneben gelten.
+        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            for l in std::iter::once(None).chain(Lang::ALL.iter().copied().map(Some)) {
+                let top = ui.cursor().min;
+                if widgets::menu_item(ui, l.map_or(text::t().language_auto, Lang::name), true, cx) {
+                    cx.act(Action::SetLanguage(l));
+                    ui.close();
+                }
+                if l == now {
+                    widgets::glyph(ui.painter(), top + vec2(208.0 - 24.0, 16.0), icon::CHECK, 14.0, false, ink(1.0));
+                }
+            }
+        });
+    });
+    let line = y + LANGUAGE_H - style::S12;
+    ui.painter().hline(r.left() + PAD..=r.right() - PAD, line, Stroke::new(1.0, white(0.08)));
+}
+
 /// Höhe des Abschnitts „Ruheansicht“
 const CALM_H: f32 = 148.0;
 
@@ -115,22 +164,22 @@ fn calm(ui: &Ui, r: Rect, y: f32, cx: &mut Cx<'_>) {
     let x = r.left() + PAD;
     ui.painter().hline(x..=r.right() - PAD, y, Stroke::new(1.0, white(0.08)));
     let mut y = y + style::S12;
-    if toggle(ui, Id::unique("calm-on"), pos2(x, y), r.width() - 2.0 * PAD, text::CALM, c.on, cx) {
+    if toggle(ui, Id::unique("calm-on"), pos2(x, y), r.width() - 2.0 * PAD, text::t().calm, c.on, cx) {
         c.on = !c.on;
     }
     y += 40.0;
     let waits = [(text::CALM_3, 3), (text::CALM_10, 10), (text::CALM_30, 30)];
-    if let Some(s) = choice(ui, "calm-wait", pos2(x, y), text::CALM_WAIT, &waits, c.wait_s, c.on, cx) {
+    if let Some(s) = choice(ui, "calm-wait", pos2(x, y), text::t().calm_wait, &waits, c.wait_s, c.on, cx) {
         c.wait_s = s;
     }
     y += 40.0;
     let lights = [
-        (text::LEVEL_OFF, CalmLight::Off),
-        (text::LEVEL_SOFT, CalmLight::Soft),
-        (text::LEVEL_NORMAL, CalmLight::Normal),
-        (text::LEVEL_STRONG, CalmLight::Strong),
+        (text::t().level_off, CalmLight::Off),
+        (text::t().level_soft, CalmLight::Soft),
+        (text::t().level_normal, CalmLight::Normal),
+        (text::t().level_strong, CalmLight::Strong),
     ];
-    if let Some(l) = choice(ui, "calm-light", pos2(x, y), text::CALM_LIGHT, &lights, c.light, c.on, cx) {
+    if let Some(l) = choice(ui, "calm-light", pos2(x, y), text::t().calm_light, &lights, c.light, c.on, cx) {
         c.light = l;
     }
     if c != old {
@@ -197,7 +246,7 @@ fn toggle(ui: &Ui, id: Id, at: egui::Pos2, w: f32, label: &str, on: bool, cx: &C
 
 fn cover_mode(ui: &Ui, r: Rect, y: f32, s: &mut color::ColorSettings, cx: &Cx<'_>) {
     let p = &cx.store.palette;
-    let names = [text::LIGHT_1, text::LIGHT_2, text::LIGHT_3, text::ACCENT];
+    let names = [text::t().light_1, text::t().light_2, text::t().light_3, text::t().accent];
     let w = (r.width() - 2.0 * PAD - 3.0 * 8.0) / 4.0;
     for (i, c) in p.lights.iter().chain([&p.accent]).enumerate() {
         let b = Rect::from_min_size(pos2(r.left() + PAD + i as f32 * (w + 8.0), y), vec2(w, 32.0));
@@ -211,7 +260,7 @@ fn cover_mode(ui: &Ui, r: Rect, y: f32, s: &mut color::ColorSettings, cx: &Cx<'_
         Id::unique("intensity"),
         r,
         y,
-        text::INTENSITY,
+        text::t().intensity,
         s.intensity,
         0.05,
         f64::from(s.intensity * 100.0),
@@ -261,9 +310,11 @@ fn gradient(p: &Painter, r: Rect, col: &impl Fn(f32) -> Oklab) {
 
 fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: &mut Cx<'_>) {
     // Kombinationen als kleine Fenster mit Lichtfeld und Soundbar
+    let t = text::t();
     let all: Vec<(String, Combo, Option<usize>)> = PRESETS
         .iter()
-        .map(|(n, c)| ((*n).to_owned(), *c, None))
+        .zip([t.preset_night, t.preset_ember, t.preset_moss, t.preset_sea, t.preset_berry, t.preset_smoke])
+        .map(|((_, c), n)| (n.to_owned(), *c, None))
         .chain(s.saved.iter().enumerate().map(|(i, x)| (x.name.clone(), x.combo, Some(i))))
         .collect();
     let rows_h = all.len().div_ceil(3) as f32 * 84.0;
@@ -297,11 +348,11 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
         }
         if let Some(n) = saved {
             widgets::context_menu(&resp, cx, |ui, cx| {
-                if widgets::menu_item(ui, text::RENAME, true, cx) {
+                if widgets::menu_item(ui, text::t().rename, true, cx) {
                     frame::open_dialog(cx, DialogKind::RenameCombo(*n), name.clone());
                     ui.close();
                 }
-                if widgets::menu_item(ui, text::DELETE, true, cx) {
+                if widgets::menu_item(ui, text::t().delete, true, cx) {
                     delete = Some(*n);
                     ui.close();
                 }
@@ -314,7 +365,7 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
     y += rows_h + style::S8;
     // Die vier Farben, eine davon ausgewählt
     let role = cx.view.color_role.min(3);
-    let names = [text::LIGHT_1, text::LIGHT_2, text::LIGHT_3, text::ACCENT];
+    let names = [text::t().light_1, text::t().light_2, text::t().light_3, text::t().accent];
     let pal = s.own.palette();
     let w4 = ((r.width() - 2.0 * PAD - 24.0) / 4.0).floor();
     for (i, name) in names.into_iter().enumerate() {
@@ -346,15 +397,19 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
     let cur = if role == 3 { &mut s.own.accent } else { &mut s.own.lights[role] };
     let before = *cur;
     let HueSat { hue, sat } = before;
-    if let Some(v) = strip(ui, Id::unique("hue"), r, y, text::HUE, hue / 360.0, 1.0 / 90.0, f64::from(hue), cx, |t| {
-        HueSat::new(t * 360.0, sat.max(35.0)).at(l)
-    }) {
+    if let Some(v) =
+        strip(ui, Id::unique("hue"), r, y, text::t().hue, hue / 360.0, 1.0 / 90.0, f64::from(hue), cx, |t| {
+            HueSat::new(t * 360.0, sat.max(35.0)).at(l)
+        })
+    {
         cur.hue = (v * 360.0).min(359.9);
     }
     y += 44.0;
-    if let Some(v) = strip(ui, Id::unique("sat"), r, y, text::SATURATION, sat / 100.0, 0.05, f64::from(sat), cx, |t| {
-        HueSat::new(hue, t * 100.0).at(l)
-    }) {
+    if let Some(v) =
+        strip(ui, Id::unique("sat"), r, y, text::t().saturation, sat / 100.0, 0.05, f64::from(sat), cx, |t| {
+            HueSat::new(hue, t * 100.0).at(l)
+        })
+    {
         cur.sat = v * 100.0;
     }
     if role == 3 && *cur != before {
@@ -366,7 +421,7 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
         Id::unique("accent-cover"),
         pos2(r.left() + PAD, y),
         r.width() - 2.0 * PAD,
-        text::ACCENT_FROM_COVER,
+        text::t().accent_from_cover,
         s.accent_from_cover,
         cx,
     ) {
@@ -374,14 +429,21 @@ fn own_mode(ui: &mut Ui, r: Rect, mut y: f32, s: &mut color::ColorSettings, cx: 
     }
     y += 36.0;
     let has = cx.store.cover_palette.is_some();
-    let b =
-        widgets::button(ui, Id::unique("take-cover"), pos2(r.left() + PAD, y), text::TAKE_FROM_COVER, false, has, cx);
+    let b = widgets::button(
+        ui,
+        Id::unique("take-cover"),
+        pos2(r.left() + PAD, y),
+        text::t().take_from_cover,
+        false,
+        has,
+        cx,
+    );
     if b.clicked()
         && let Some(p) = &cx.store.cover_palette
     {
         s.own = Combo::from_palette(p);
     }
-    if widgets::button(ui, Id::unique("save-combo"), pos2(b.rect.right() + 8.0, y), text::SAVE, false, true, cx)
+    if widgets::button(ui, Id::unique("save-combo"), pos2(b.rect.right() + 8.0, y), text::t().save, false, true, cx)
         .clicked()
     {
         frame::open_dialog(cx, DialogKind::SaveCombo, String::new());

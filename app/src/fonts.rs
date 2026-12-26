@@ -1,5 +1,6 @@
 //! Schriften direkt aus Windows. Als Datei eingeblendet (mmap) zählen sie nicht zum privaten Speicher.
 use egui::{Context, FontData, FontDefinitions, FontFamily};
+use lite_core::Lang;
 use lite_ui::widgets::{FONT_ICON, FONT_ICON_FILL, FONT_STRONG};
 use std::{fs::File, sync::Arc};
 
@@ -11,8 +12,9 @@ fn map(file: &str) -> Option<&'static [u8]> {
     Some(Box::leak(Box::new(m)))
 }
 
-/// `wide`: auch chinesische, japanische, koreanische Schrift und Emojis laden.
-pub fn install(ctx: &Context, wide: bool) {
+/// `wide`: auch chinesische, japanische, koreanische und indische Schrift und Emojis laden. Viele Zeichen teilen sich
+/// Chinesisch und Japanisch, sehen aber verschieden aus: Die Schrift der gewählten Sprache kommt zuerst.
+pub fn install(ctx: &Context, wide: bool, lang: Lang) {
     let mut d = FontDefinitions::empty();
     let mut text: Vec<String> = Vec::new();
     let mut strong: Vec<String> = Vec::new();
@@ -33,7 +35,13 @@ pub fn install(ctx: &Context, wide: bool) {
         }
     }
     if wide {
-        for file in ["YuGothM.ttc", "msyh.ttc", "malgun.ttf", "seguisym.ttf", "seguiemj.ttf"] {
+        let mut files = ["YuGothM.ttc", "msyh.ttc", "malgun.ttf", "Nirmala.ttc", "seguisym.ttf", "seguiemj.ttf"];
+        match lang {
+            Lang::Zh => files.swap(0, 1),
+            Lang::Ko => files.swap(0, 2),
+            _ => {}
+        }
+        for file in files {
             if let Some(b) = map(file) {
                 add(&mut d, file, b);
                 text.push(file.into());
@@ -55,5 +63,5 @@ fn egui_phosphor_font(fill: bool) -> &'static [u8] {
 }
 /// Braucht dieser Text die großen Ersatzschriften?
 pub fn needs_wide(s: &str) -> bool {
-    s.chars().any(|c| matches!(c as u32, 0x1100..=0x11FF | 0x2600..=0x27BF | 0x2E80..=0xD7FF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x1F000..=0x1FAFF | 0x20000..=0x3FFFF))
+    s.chars().any(|c| matches!(c as u32, 0x0900..=0x0D7F | 0x1100..=0x11FF | 0x2600..=0x27BF | 0x2E80..=0xD7FF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF | 0x1F000..=0x1FAFF | 0x20000..=0x3FFFF))
 }

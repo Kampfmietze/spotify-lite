@@ -15,7 +15,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let x = pane.left() + style::S48;
     let w = (pane.width() - 96.0).min(520.0);
     let mut y = pane.top() + style::S48;
-    widgets::text(ui.painter(), pos2(x, y), text::SETUP_TITLE, style::PAGE_TITLE, 1.0, w);
+    widgets::text(ui.painter(), pos2(x, y), text::t().setup_title, style::PAGE_TITLE, 1.0, w);
     y += 44.0 + style::S24;
     let now = match step {
         SetupStep::Account => 0,
@@ -23,7 +23,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         SetupStep::Pair => 2,
     };
     let mut sx = x;
-    for (i, s) in [text::SETUP_1, text::SETUP_2, text::SETUP_3].into_iter().enumerate() {
+    for (i, s) in [text::t().setup_1, text::t().setup_2, text::t().setup_3].into_iter().enumerate() {
         let on = i == now;
         let t = if on { style::BODY_STRONG } else { style::BODY };
         let r = widgets::text(
@@ -41,7 +41,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let busy = store.setup_busy;
     match step {
         SetupStep::Account => {
-            y += widgets::paragraph(ui.painter(), pos2(x, y), text::SETUP_1_TEXT, style::BODY, 1.0, w) + style::S16;
+            y += widgets::paragraph(ui.painter(), pos2(x, y), text::t().setup_1_text, style::BODY, 1.0, w) + style::S16;
             // Redirect-URI zum Kopieren
             let r = Rect::from_min_size(pos2(x, y), vec2(w, 36.0));
             ui.painter().rect_filled(r, 6.0, white(style::FILL_HOVER));
@@ -50,7 +50,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 ui,
                 Id::unique("copy-redirect"),
                 square(pos2(r.right() - 20.0, r.center().y), 28.0),
-                &Icon::new(icon::COPY, text::COPY).size(16.0),
+                &Icon::new(icon::COPY, text::t().copy).size(16.0),
                 cx.accent,
             )
             .clicked()
@@ -78,7 +78,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             let id = s.trim().to_owned();
             cx.view.client_id = s;
             y += 36.0 + style::S24;
-            let b = widgets::button(ui, Id::unique("sign-in"), pos2(x, y), text::SIGN_IN, true, ok, cx);
+            let b = widgets::button(ui, Id::unique("sign-in"), pos2(x, y), text::t().sign_in, true, ok, cx);
             if b.clicked() {
                 cx.act(Action::SetupClientId(id));
             }
@@ -86,7 +86,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 ui,
                 Id::unique("open-dash"),
                 pos2(b.rect.right() + 8.0, y),
-                text::OPEN_DASHBOARD,
+                text::t().open_dashboard,
                 false,
                 true,
                 cx,
@@ -97,16 +97,23 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             }
             y += 32.0 + style::S16;
             if busy {
-                widgets::text(ui.painter(), pos2(x, y), text::SETUP_WAIT_BROWSER, style::BODY, style::TEXT_DIM, w);
+                widgets::text(ui.painter(), pos2(x, y), text::t().setup_wait_browser, style::BODY, style::TEXT_DIM, w);
                 y += 32.0;
             }
         }
         SetupStep::Soloist { progress, installed } => {
-            let s = if *installed { text::SETUP_2_KEY } else { text::SETUP_2_TEXT };
+            let s = if *installed { text::t().setup_2_key } else { text::t().setup_2_text };
             y += widgets::paragraph(ui.painter(), pos2(x, y), s, style::BODY, 1.0, w) + style::S16;
             if !*installed {
-                let b =
-                    widgets::button(ui, Id::unique("get-soloist"), pos2(x, y), text::DOWNLOAD_SOLOIST, true, !busy, cx);
+                let b = widgets::button(
+                    ui,
+                    Id::unique("get-soloist"),
+                    pos2(x, y),
+                    text::t().download_soloist,
+                    true,
+                    !busy,
+                    cx,
+                );
                 if b.clicked() {
                     cx.act(Action::SetupInstall);
                 }
@@ -128,7 +135,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                     Id::unique("soloist-key"),
                     Rect::from_min_size(pos2(x, y), vec2(w, 36.0)),
                     &mut s,
-                    text::SOLOIST_KEY,
+                    text::t().soloist_key,
                     None,
                     true,
                     cx,
@@ -136,7 +143,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                 cx.view.soloist_key = s;
                 y += 36.0 + style::S24;
                 let ok = !busy && !cx.view.soloist_key.trim().is_empty();
-                let b = widgets::button(ui, Id::unique("save-key"), pos2(x, y), text::CONTINUE, true, ok, cx);
+                let b = widgets::button(ui, Id::unique("save-key"), pos2(x, y), text::t().continue_, true, ok, cx);
                 if b.clicked() {
                     // Der Schlüssel verlässt das Feld sofort.
                     let k = std::mem::take(&mut cx.view.soloist_key);
@@ -146,7 +153,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
                     ui,
                     Id::unique("open-soloist"),
                     pos2(b.rect.right() + 8.0, y),
-                    text::OPEN_SOLOIST,
+                    text::t().open_soloist,
                     false,
                     true,
                     cx,
@@ -159,17 +166,17 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             }
         }
         SetupStep::Pair => {
-            y += widgets::paragraph(ui.painter(), pos2(x, y), text::SETUP_3_TEXT, style::BODY, 1.0, w) + style::S16;
+            y += widgets::paragraph(ui.painter(), pos2(x, y), text::t().setup_3_text, style::BODY, 1.0, w) + style::S16;
             if store.setup_fault.is_none() || !busy {
-                let s = if busy { text::SETUP_WAIT_PAIR } else { text::SETUP_PAIRED };
+                let s = if busy { text::t().setup_wait_pair } else { text::t().setup_paired };
                 widgets::text(ui.painter(), pos2(x, y), s, style::BODY, style::TEXT_DIM, w);
                 y += 20.0 + style::S24;
             }
             let mut bx = x;
             for (label, strong, on, a) in [
-                (text::DONE, true, !busy, Action::SetupDone),
-                (text::RETRY, false, busy, Action::SetupPair),
-                (text::CHANGE_KEY, false, true, Action::SetupChangeKey),
+                (text::t().done, true, !busy, Action::SetupDone),
+                (text::t().retry, false, busy, Action::SetupPair),
+                (text::t().change_key, false, true, Action::SetupChangeKey),
             ] {
                 let b = widgets::button(ui, Id::unique(("pair", label)), pos2(bx, y), label, strong, on, cx);
                 if b.clicked() {
@@ -186,7 +193,7 @@ pub fn show(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     // Wer schon eingerichtet war, kommt auch ohne neue Fassung zurück zur Musik.
     if store.settings.setup_done
         && store.me.is_some()
-        && widgets::button(ui, Id::unique("setup-cancel"), pos2(x, y), text::CANCEL, false, true, cx).clicked()
+        && widgets::button(ui, Id::unique("setup-cancel"), pos2(x, y), text::t().cancel, false, true, cx).clicked()
     {
         cx.act(Action::SetupCancel);
     }

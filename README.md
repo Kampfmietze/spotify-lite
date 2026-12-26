@@ -11,7 +11,7 @@ About 130 MB of RAM in daily use, plus 40 MB for Spotify's own playback engine. 
 
 ## Install
 
-Download **Spotify-Lite-Setup.exe** from [Releases](https://github.com/Kampfmietze/spotify-lite/releases/latest) and run it. You choose the folder, a desktop icon, autostart and the taskbar pin. No admin rights needed.
+Download **Spotify-Lite-Setup.exe** from [Releases](https://github.com/Kampfmietze/spotify-lite/releases/latest) and run it. You choose the folder, a desktop icon, autostart and the taskbar pin. No admin rights needed. After that, the app updates itself when it starts.
 
 The first start walks you through the setup:
 
@@ -31,4 +31,4 @@ powershell -ExecutionPolicy Bypass -File tools\setup.ps1
 
 ---
 
-The interface is in German. [Full guide](docs/ANLEITUNG.md) · [Third-party licenses](THIRD_PARTY.md)
+15 languages, following Windows by default (gear icon, top right). [Full guide, in German](docs/ANLEITUNG.md) · [Third-party licenses](THIRD_PARTY.md)

@@ -277,7 +277,7 @@ impl Logic {
             self.loose = Some(c);
             self.api(ApiCmd::PlayTracks { tracks: list, device: text::APP.into() });
         } else {
-            self.notice(text::EMPTY_LIKED, None);
+            self.notice(text::t().empty_liked, None);
         }
     }
     fn load_page(&mut self, c: Context) {
@@ -597,7 +597,7 @@ impl Logic {
                     self.engine(EngineCmd::Enqueue(u));
                 }
                 self.engine(EngineCmd::RefreshQueue);
-                self.notice(text::ADDED_TO_QUEUE, None);
+                self.notice(text::t().added_to_queue, None);
             }
             Action::SetSaved(uris, on) => {
                 for u in &uris {
@@ -648,7 +648,7 @@ impl Logic {
                     p.tracks.extend(new);
                 }
                 self.api(ApiCmd::AddToPlaylist { id, tracks });
-                self.notice(text::ADDED_TO_PLAYLIST, None);
+                self.notice(text::t().added_to_playlist, None);
             }
             Action::RemoveFromPlaylist(id, tracks) => {
                 if let Some(Load::Ready(p)) = self.store.pages.get_mut(&Context::Uri(Uri::new(Kind::Playlist, id))) {
@@ -695,6 +695,11 @@ impl Logic {
                 self.store.settings.calm = c;
                 self.save_soon();
             }
+            Action::SetLanguage(l) => {
+                self.store.settings.language = l;
+                text::set(l.unwrap_or_else(crate::win::language));
+                self.save_soon();
+            }
             Action::RefreshDevices => {
                 self.store.devices = Load::Loading;
                 self.api(ApiCmd::Devices);
@@ -710,7 +715,7 @@ impl Logic {
             }
             Action::CopyLink(u) => {
                 self.ctx.copy_text(u.web_url());
-                self.notice(text::LINK_COPIED, None);
+                self.notice(text::t().link_copied, None);
             }
             Action::OpenInSpotify(u) => self.open(&u.web_url()),
             Action::OpenUrl(u) => self.open(&u),
@@ -774,6 +779,8 @@ impl Logic {
                     self.start_engine();
                 }
             }
+            Action::Restart => self.store.restart = true,
+            Action::HideUpdate => self.store.update = None,
             Action::HideExpiry => self.store.soloist_days_left = None,
             Action::SetupDone => {
                 self.store.setup = None;
@@ -938,6 +945,7 @@ impl Logic {
                 self.store.setup_busy = false;
                 self.store.setup_fault = Some(f);
             }
+            Event::Updated(v) => self.store.update = Some(v),
             Event::Media(k) => match k {
                 MediaKey::Toggle => self.act(Action::TogglePlay),
                 MediaKey::Play if !self.store.playback.on() => self.act(Action::TogglePlay),

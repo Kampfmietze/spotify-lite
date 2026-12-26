@@ -38,7 +38,7 @@ fn empty_liked_songs_do_not_loop() {
     l.asked.insert(Context::Liked, 0);
     l.act(Action::PlayContext(Context::Liked, None));
     assert!(l.liked_start.is_none());
-    assert_eq!(l.store.notices.last().map(|n| n.text.as_str()), Some(text::EMPTY_LIKED));
+    assert_eq!(l.store.notices.last().map(|n| n.text.as_str()), Some(text::t().empty_liked));
 }
 #[test]
 fn failed_liked_songs_never_start_later() {

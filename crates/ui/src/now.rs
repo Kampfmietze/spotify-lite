@@ -36,7 +36,7 @@ pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     let x = pane.left() + style::S16;
     let w = pane.width() - 32.0;
     let Some(t) = &store.playback.track else {
-        widgets::empty(ui, pos2(x, top + 8.0), w, Some(icon::MUSIC_NOTES), text::NOTHING_PLAYING);
+        widgets::empty(ui, pos2(x, top + 8.0), w, Some(icon::MUSIC_NOTES), text::t().nothing_playing);
         return;
     };
     let foot = pane.bottom() - 44.0;
@@ -46,7 +46,7 @@ pub fn now(ui: &mut Ui, pane: Rect, top: f32, cx: &mut Cx<'_>) {
     let mut y = top + side + style::S16;
     widgets::text_tip(ui, Id::unique("now-title"), pos2(x, y), &t.name, style::SECTION, 1.0, w - 40.0);
     let saved = store.saved.contains(&t.uri());
-    let i = Icon::new(icon::HEART, if saved { text::UNLIKE } else { text::LIKE }).on(saved);
+    let i = Icon::new(icon::HEART, if saved { text::t().unlike } else { text::t().like }).on(saved);
     if widgets::icon_button(ui, Id::unique("now-heart"), square(pos2(x + w - 10.0, y + 22.0), 36.0), &i, cx.accent)
         .clicked()
     {
@@ -66,14 +66,21 @@ fn credit(ui: &Ui, at: egui::Pos2, w: f32, uri: Uri, cx: &mut Cx<'_>) {
         let r = Rect::from_min_size(at, vec2(lw, lw * size.y / size.x));
         egui::Image::new((tex, r.size())).paint_at(ui, r);
     } else {
-        widgets::text(ui.painter(), at + vec2(0.0, 2.0), text::SPOTIFY_CREDIT, style::TINY, style::TEXT_DIM, w - 120.0);
+        widgets::text(
+            ui.painter(),
+            at + vec2(0.0, 2.0),
+            text::t().spotify_credit,
+            style::TINY,
+            style::TEXT_DIM,
+            w - 120.0,
+        );
     }
-    let g = widgets::galley(ui.painter(), text::OPEN_IN_SPOTIFY, style::TINY, widgets::ink(1.0), 140.0).size().x;
+    let g = widgets::galley(ui.painter(), text::t().open_in_spotify, style::TINY, widgets::ink(1.0), 140.0).size().x;
     if widgets::link(
         ui,
         Id::unique("now-open"),
         pos2(at.x + w - g, at.y + 2.0),
-        text::OPEN_IN_SPOTIFY,
+        text::t().open_in_spotify,
         style::TINY,
         1.0,
         140.0,
@@ -95,7 +102,7 @@ pub fn lyrics_big(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         ui,
         Id::unique("lyrics-close"),
         close,
-        &Icon::new(icon::X, text::CLOSE).size(18.0),
+        &Icon::new(icon::X, text::t().close).size(18.0),
         cx.accent,
     )
     .clicked()
@@ -127,7 +134,7 @@ pub fn lyrics_big(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
         );
         y += 56.0 + style::S16;
     } else {
-        widgets::empty(ui, pos2(x, y), pane.width() - 2.0 * pad, Some(icon::MUSIC_NOTES), text::NOTHING_PLAYING);
+        widgets::empty(ui, pos2(x, y), pane.width() - 2.0 * pad, Some(icon::MUSIC_NOTES), text::t().nothing_playing);
         return;
     }
     let w = (pane.width() - 2.0 * pad).min(900.0);
@@ -181,24 +188,25 @@ fn lyrics(ui: &mut Ui, area: Rect, ty: Type, big: bool, cx: &mut Cx<'_>) {
                 },
             );
         }
-        Load::Ready(Lyrics::Instrumental) => quiet(ui, text::LYRICS_INSTRUMENTAL),
-        Load::Ready(_) => quiet(ui, text::LYRICS_MISSING),
+        Load::Ready(Lyrics::Instrumental) => quiet(ui, text::t().lyrics_instrumental),
+        Load::Ready(_) => quiet(ui, text::t().lyrics_missing),
         Load::Failed(f) => {
             quiet(ui, &text::fault(f));
             let at = body.min + vec2(0.0, 64.0);
             if at.y + style::S32 < body.bottom()
-                && widgets::button(ui, Id::unique(("lyrics-retry", big)), at, text::RETRY, false, true, cx).clicked()
+                && widgets::button(ui, Id::unique(("lyrics-retry", big)), at, text::t().retry, false, true, cx)
+                    .clicked()
             {
                 cx.act(Action::Retry);
             }
         }
-        Load::Loading => return quiet(ui, text::LOADING),
+        Load::Loading => return quiet(ui, text::t().loading),
         Load::Idle => return,
     }
     widgets::text(
         ui.painter(),
         pos2(area.left(), area.bottom() - 18.0),
-        text::LYRICS_SOURCE,
+        text::t().lyrics_source,
         style::TINY,
         style::TEXT_DIM,
         160.0,
@@ -279,10 +287,10 @@ fn synced(ui: &mut Ui, body: Rect, lines: &[LyricLine], ty: Type, big: bool, cx:
     });
     if free && act.is_some() {
         let at = pos2(body.left(), body.bottom() - 40.0);
-        let g =
-            widgets::galley(ui.painter(), text::LYRICS_FOLLOW, style::BODY, widgets::ink(1.0), 300.0).size().x + 32.0;
+        let g = widgets::galley(ui.painter(), text::t().lyrics_follow, style::BODY, widgets::ink(1.0), 300.0).size().x
+            + 32.0;
         ui.painter().rect_filled(Rect::from_min_size(at, vec2(g, 32.0)), 6.0, widgets::popup_fill(&store.palette));
-        if widgets::button(ui, Id::unique(("follow", big)), at, text::LYRICS_FOLLOW, false, true, cx).clicked() {
+        if widgets::button(ui, Id::unique(("follow", big)), at, text::t().lyrics_follow, false, true, cx).clicked() {
             cx.view.lyrics.free = false;
         }
     }

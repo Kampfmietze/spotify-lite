@@ -158,7 +158,7 @@ impl Supervisor {
         }
     }
     fn reject(&self) {
-        self.emit(EngineEvent::Rejected("Soloist läuft gerade nicht.".into()));
+        self.emit(EngineEvent::Rejected(lite_core::text::t().e_soloist_off.into()));
     }
 
     /// Ein Prozess von Start bis Ende. Danach läuft er sicher nicht mehr.

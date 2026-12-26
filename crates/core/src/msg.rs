@@ -171,6 +171,8 @@ pub enum Event {
     },
     /// Fortschritt beim Soloist-Download 0..1, `Ok(true)` = fertig.
     Install(Result<InstallStep, Fault>),
+    /// Diese neuere Fassung liegt bereit und gilt ab dem nächsten Start.
+    Updated(Box<str>),
     /// Medientasten und Windows-Mediensteuerung
     Media(MediaKey),
 }

@@ -14,3 +14,4 @@ pub use model::*;
 pub use msg::*;
 pub use settings::{CalmLight, CalmSettings, SeeThrough, Settings};
 pub use state::*;
+pub use text::Lang;

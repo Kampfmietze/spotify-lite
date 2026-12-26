@@ -4,7 +4,7 @@ use crate::{
     cache::{Cache, Head},
     wire::{Albums, Failure, FailureBody},
 };
-use lite_core::{ApiEvent, Device, Event, Fault, Id, Me, Sink};
+use lite_core::{ApiEvent, Device, Event, Fault, Id, Me, Sink, text};
 use reqwest::{
     Method, StatusCode, Url,
     header::{CONTENT_LENGTH, RETRY_AFTER},
@@ -202,12 +202,12 @@ impl Inner {
 
     pub async fn json<T: DeserializeOwned>(self: &Arc<Self>, req: Req) -> Result<T, Fault> {
         let bytes = self.call(req).await?;
-        serde_json::from_slice(&bytes).map_err(|_| Fault::Other("Die Antwort von Spotify war unlesbar.".into()))
+        serde_json::from_slice(&bytes).map_err(|_| Fault::Other(text::t().e_unreadable.into()))
     }
 
     pub async fn call(self: &Arc<Self>, req: Req) -> Result<Vec<u8>, Fault> {
         let url = Url::parse_with_params(&format!("{}{}", self.config.api, req.url), &req.query)
-            .map_err(|_| Fault::Other("Die Adresse der Anfrage ist ungültig.".into()))?;
+            .map_err(|_| Fault::Other(text::t().e_unreadable.into()))?;
         let (mut after_429, mut after_5xx) = req.repeats();
         let mut stale: Option<Secret> = None;
         let mut pause = self.config.pause;
@@ -283,19 +283,13 @@ fn meaning(status: StatusCode, area: Area, failure: &FailureBody) -> Fault {
     let premium = &*failure.reason == "PREMIUM_REQUIRED" || message.contains("premium");
     match status {
         StatusCode::FORBIDDEN if premium => Fault::NeedsPremium,
-        StatusCode::FORBIDDEN if message.contains("scope") => {
-            Fault::Other("Spotify Lite fehlt eine Berechtigung. Melde dich neu an.".into())
-        }
+        StatusCode::FORBIDDEN if message.contains("scope") => Fault::Other(text::t().e_scope.into()),
         StatusCode::FORBIDDEN | StatusCode::NOT_FOUND if area == Area::Playlist => Fault::NotAvailable,
         StatusCode::NOT_FOUND if area == Area::Player => Fault::NoDevice,
-        StatusCode::FORBIDDEN if area == Area::Player => {
-            Fault::Other("Das Gerät nimmt den Befehl gerade nicht an.".into())
-        }
-        StatusCode::FORBIDDEN => Fault::Other(
-            "Spotify verweigert den Zugriff. Prüf im Spotify-Dashboard, ob dein Konto freigeschaltet ist.".into(),
-        ),
-        StatusCode::NOT_FOUND => Fault::Other("Das gibt es bei Spotify nicht mehr.".into()),
-        s => Fault::Other(format!("Spotify lehnt die Anfrage ab (Fehler {}).", s.as_u16()).into()),
+        StatusCode::FORBIDDEN if area == Area::Player => Fault::Other(text::t().e_device.into()),
+        StatusCode::FORBIDDEN => Fault::Other(text::t().e_access.into()),
+        StatusCode::NOT_FOUND => Fault::Other(text::t().e_gone.into()),
+        s => Fault::Other(text::fill(text::t().e_code, s.as_u16()).into()),
     }
 }
 

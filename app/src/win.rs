@@ -1,12 +1,13 @@
 //! Kleine Windows-Aufrufe: eine Instanz, Animationseffekte, Sichtbarkeit.
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicIsize, Ordering},
     time::Duration,
 };
 use windows_sys::Win32::{
     Foundation::{
         CloseHandle, ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
     },
+    Globalization::GetUserDefaultUILanguage,
     Graphics::Dwm::{
         DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWA_CLOAKED, DWMWA_SYSTEMBACKDROP_TYPE, DwmGetWindowAttribute,
         DwmSetWindowAttribute,
@@ -14,7 +15,7 @@ use windows_sys::Win32::{
     System::{
         LibraryLoader::GetModuleHandleW,
         ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX2},
-        Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
+        Registry::{HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW, RegSetKeyValueW},
         Threading::{CreateMutexW, GetCurrentProcess, GetProcessTimes, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
     },
     UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
@@ -54,6 +55,11 @@ pub fn set_icon(hwnd: isize) {
         }
     }
 }
+/// Sprache der Windows-Oberfläche
+pub fn language() -> lite_core::Lang {
+    // SAFETY: reine Abfrage ohne Zeiger
+    lite_core::Lang::from_windows(unsafe { GetUserDefaultUILanguage() })
+}
 /// Läuft gerade ein Programm, das diesen Mutex hält?
 pub fn mutex_exists(name: &str) -> bool {
     // SAFETY: nullterminierter Name; das Handle wird sofort wieder geschlossen
@@ -67,11 +73,37 @@ pub fn tell(title: &str, text: &str) {
     // SAFETY: zwei nullterminierte Puffer, die den Aufruf überleben
     unsafe { MessageBoxW(std::ptr::null_mut(), wide(text).as_ptr(), wide(title).as_ptr(), MB_OK | MB_ICONINFORMATION) };
 }
+static INSTANCE: AtomicIsize = AtomicIsize::new(0);
+/// Kurz vor dem Ende: Ab jetzt darf eine neue Instanz starten.
+pub fn release_instance() {
+    let h = INSTANCE.swap(0, Ordering::Relaxed);
+    if h != 0 {
+        // SAFETY: Das Handle stammt aus `first_instance` und wird genau einmal geschlossen.
+        unsafe { CloseHandle(h as _) };
+    }
+}
+/// Hat das Setup die App eingerichtet, zeigt Windows unter „Installierte Apps“ dessen Version. Nach einem Wechsel stimmt
+/// sie sonst nicht mehr.
+pub fn note_version(v: &str) {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B7C52-3F0D-4C1B-9B7E-51D0A2C4E8F3}_is1");
+    let (name, v) = (wide("DisplayVersion"), wide(v));
+    let none = std::ptr::null_mut();
+    // SAFETY: nullterminierte Puffer, die beide Aufrufe überleben; die Länge zählt Bytes samt Nullzeichen.
+    unsafe {
+        if RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, none, none.cast(), none.cast())
+            == 0
+        {
+            let len = size_of_val(v.as_slice()) as u32;
+            RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, v.as_ptr().cast(), len);
+        }
+    }
+}
 /// `false`: Spotify Lite läuft schon und wurde nach vorn geholt.
 pub fn first_instance(title: &str) -> bool {
     // SAFETY: Alle Zeiger zeigen auf nullterminierte Puffer, die den Aufruf überleben. Der Mutex bleibt absichtlich offen.
     unsafe {
-        CreateMutexW(std::ptr::null(), 0, wide("Local\\Spotify-Lite-eine-Instanz").as_ptr());
+        let h = CreateMutexW(std::ptr::null(), 0, wide("Local\\Spotify-Lite-eine-Instanz").as_ptr());
+        INSTANCE.store(h as isize, Ordering::Relaxed);
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return true;
         }

@@ -38,6 +38,16 @@ OutputBaseFilename=Spotify-Lite-Setup
 [Languages]
 Name: en; MessagesFile: "compiler:Default.isl"
 Name: de; MessagesFile: "compiler:Languages\German.isl"
+Name: es; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: fr; MessagesFile: "compiler:Languages\French.isl"
+Name: it; MessagesFile: "compiler:Languages\Italian.isl"
+Name: pt; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: nl; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: pl; MessagesFile: "compiler:Languages\Polish.isl"
+Name: tr; MessagesFile: "compiler:Languages\Turkish.isl"
+Name: ru; MessagesFile: "compiler:Languages\Russian.isl"
+Name: ja; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: ko; MessagesFile: "compiler:Languages\Korean.isl"
 
 [Messages]
 en.WizardSelectTasks=Options
@@ -60,6 +70,66 @@ en.StillOpen=Spotify Lite is still open. The new version starts the next time yo
 de.StillOpen=Spotify Lite ist noch offen. Die neue Fassung gilt ab dem nächsten Start.
 en.CloseFirst=Please close Spotify Lite first.
 de.CloseFirst=Bitte schließ zuerst Spotify Lite.
+es.Desktop=Icono en el escritorio
+es.Autostart=Iniciar con Windows
+es.Pin=Anclar a la barra de tareas (Windows pregunta una vez en el primer inicio)
+es.NoAccess=Spotify Lite no puede escribir en esta carpeta. Elige otra.
+es.StillOpen=Spotify Lite sigue abierto. La nueva versión se usará en el próximo inicio.
+es.CloseFirst=Cierra primero Spotify Lite.
+fr.Desktop=Icône sur le bureau
+fr.Autostart=Démarrer avec Windows
+fr.Pin=Épingler à la barre des tâches (Windows demande une fois au premier démarrage)
+fr.NoAccess=Spotify Lite ne peut pas écrire dans ce dossier. Choisissez-en un autre.
+fr.StillOpen=Spotify Lite est encore ouvert. La nouvelle version sera utilisée au prochain démarrage.
+fr.CloseFirst=Fermez d'abord Spotify Lite.
+it.Desktop=Icona sul desktop
+it.Autostart=Avvia con Windows
+it.Pin=Aggiungi alla barra delle applicazioni (Windows chiede una volta al primo avvio)
+it.NoAccess=Spotify Lite non può scrivere in questa cartella. Scegline un'altra.
+it.StillOpen=Spotify Lite è ancora aperto. La nuova versione sarà attiva dal prossimo avvio.
+it.CloseFirst=Chiudi prima Spotify Lite.
+pt.Desktop=Ícone na área de trabalho
+pt.Autostart=Iniciar com o Windows
+pt.Pin=Fixar na barra de tarefas (o Windows pergunta uma vez no primeiro início)
+pt.NoAccess=O Spotify Lite não pode gravar nesta pasta. Escolha outra.
+pt.StillOpen=O Spotify Lite ainda está aberto. A nova versão vale a partir do próximo início.
+pt.CloseFirst=Feche primeiro o Spotify Lite.
+nl.Desktop=Pictogram op het bureaublad
+nl.Autostart=Met Windows starten
+nl.Pin=Aan taakbalk vastmaken (Windows vraagt dit één keer bij de eerste start)
+nl.NoAccess=Spotify Lite kan niet in deze map schrijven. Kies een andere.
+nl.StillOpen=Spotify Lite is nog open. De nieuwe versie wordt bij de volgende start gebruikt.
+nl.CloseFirst=Sluit eerst Spotify Lite.
+pl.Desktop=Ikona na pulpicie
+pl.Autostart=Uruchamiaj z Windows
+pl.Pin=Przypnij do paska zadań (Windows zapyta raz przy pierwszym uruchomieniu)
+pl.NoAccess=Spotify Lite nie może zapisywać w tym folderze. Wybierz inny.
+pl.StillOpen=Spotify Lite jest nadal otwarty. Nowa wersja zadziała od następnego uruchomienia.
+pl.CloseFirst=Najpierw zamknij Spotify Lite.
+tr.Desktop=Masaüstü simgesi
+tr.Autostart=Windows ile başlat
+tr.Pin=Görev çubuğuna sabitle (Windows ilk açılışta bir kez sorar)
+tr.NoAccess=Spotify Lite bu klasöre yazamıyor. Lütfen başka bir klasör seç.
+tr.StillOpen=Spotify Lite hâlâ açık. Yeni sürüm bir sonraki açılışta kullanılacak.
+tr.CloseFirst=Önce Spotify Lite'ı kapat.
+ru.Desktop=Значок на рабочем столе
+ru.Autostart=Запускать вместе с Windows
+ru.Pin=Закрепить на панели задач (Windows спросит один раз при первом запуске)
+ru.NoAccess=Spotify Lite не может записывать в эту папку. Выберите другую.
+ru.StillOpen=Spotify Lite ещё открыт. Новая версия заработает при следующем запуске.
+ru.CloseFirst=Сначала закройте Spotify Lite.
+ja.Desktop=デスクトップアイコン
+ja.Autostart=Windowsと同時に起動
+ja.Pin=タスクバーにピン留め（初回起動時にWindowsが一度確認します）
+ja.NoAccess=Spotify Liteはこのフォルダーに書き込めません。別のフォルダーを選んでください。
+ja.StillOpen=Spotify Liteはまだ開いています。新しいバージョンは次回起動時から使われます。
+ja.CloseFirst=先にSpotify Liteを閉じてください。
+ko.Desktop=바탕 화면 아이콘
+ko.Autostart=Windows 시작 시 실행
+ko.Pin=작업 표시줄에 고정(첫 실행 시 Windows가 한 번 묻습니다)
+ko.NoAccess=Spotify Lite가 이 폴더에 쓸 수 없습니다. 다른 폴더를 선택하세요.
+ko.StillOpen=Spotify Lite가 아직 열려 있습니다. 새 버전은 다음 실행부터 적용됩니다.
+ko.CloseFirst=먼저 Spotify Lite를 닫으세요.
 
 [Tasks]
 Name: desktop; Description: "{cm:Desktop}"

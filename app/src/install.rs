@@ -81,7 +81,7 @@ fn in_new(new: &Path) -> Option<PathBuf> {
     if direct.is_file() { Some(direct) } else { find_in(new) }
 }
 fn broken() -> Fault {
-    Fault::Other("Das Archiv enthält kein soloist.exe.".into())
+    Fault::Other(lite_core::text::t().e_archive.into())
 }
 async fn fetch(client: &reqwest::Client, sink: &Sink) -> Result<(), Fault> {
     let mut r = client.get(URL).send().await.map_err(|_| Fault::Offline)?;

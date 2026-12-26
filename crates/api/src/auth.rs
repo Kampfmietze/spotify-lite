@@ -5,7 +5,7 @@ use crate::{
     crypto,
     wire::User,
 };
-use lite_core::{ApiCmd, ApiEvent, Fault, Me};
+use lite_core::{ApiCmd, ApiEvent, Fault, Me, text};
 use reqwest::{StatusCode, Url, header};
 use serde::Deserialize;
 use std::{
@@ -198,7 +198,7 @@ impl Inner {
             auth.refresh = match found {
                 Ok(Some(token)) => Refresh::Token(token),
                 Ok(None) => Refresh::Missing,
-                Err(()) => return Err(other("Windows gibt die gespeicherte Anmeldung nicht frei.")),
+                Err(()) => return Err(other(text::t().e_locked)),
             };
         }
         Ok(if let Refresh::Token(t) = &auth.refresh { Some((id, t.clone())) } else { None })
@@ -235,18 +235,16 @@ impl Inner {
             let wait = answer.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()?.parse().ok());
             let bytes = answer.bytes().await.map_err(|e| Refused::Fault(net_fault(&e)))?;
             if status.is_success() {
-                let unreadable = |_| Refused::Fault(other("Die Antwort von Spotify war unlesbar."));
+                let unreadable = |_| Refused::Fault(other(text::t().e_unreadable));
                 return serde_json::from_slice(&bytes).map_err(unreadable);
             }
             let error = serde_json::from_slice::<TokenFailure>(&bytes).map(|f| f.error).unwrap_or_default();
             return Err(match (&*error, status) {
                 ("invalid_grant", _) => Refused::Grant,
-                ("invalid_client", _) => {
-                    Refused::Fault(other("Spotify kennt diese Client ID nicht. Prüf sie im Spotify-Dashboard."))
-                }
+                ("invalid_client", _) => Refused::Fault(other(text::t().e_client_unknown)),
                 (_, StatusCode::TOO_MANY_REQUESTS) => Refused::Fault(Fault::Throttled(wait.unwrap_or(5))),
                 (_, s) if s.is_server_error() => Refused::Fault(Fault::Server),
-                _ => Refused::Fault(other("Spotify hat die Anmeldung abgelehnt.")),
+                _ => Refused::Fault(other(text::t().e_refused)),
             });
         }
     }
@@ -259,7 +257,7 @@ impl Inner {
         }
         let epoch = self.epoch();
         let me = match self.json::<User>(Req::get(Area::Me, "/me")).await {
-            Ok(user) => user.into_me().ok_or_else(|| other("Die Antwort von Spotify war unlesbar."))?,
+            Ok(user) => user.into_me().ok_or_else(|| other(text::t().e_unreadable))?,
             Err(f) if transient(&f) => return self.cache.get::<DiskMe>("me").await.map(|(m, _)| m.into()).ok_or(f),
             Err(f) => return Err(f),
         };
@@ -328,12 +326,12 @@ impl Inner {
 
     async fn sign_in_steps(self: &Arc<Self>, client_id: &str) -> Result<(), Fault> {
         if client_id.is_empty() {
-            return Err(other("Die Client ID fehlt."));
+            return Err(other(text::t().e_client_missing));
         }
         let listener = listen(self.config.redirect_port).await?;
         let port = listener.local_addr().map_or(self.config.redirect_port, |a| a.port());
         let redirect = format!("http://127.0.0.1:{port}{CALLBACK}");
-        let no_random = || other("Windows liefert keine Zufallszahlen.");
+        let no_random = || other(text::t().e_random);
         let verifier = Secret::new(crypto::random_token::<48>().ok_or_else(no_random)?);
         let state = crypto::random_token::<24>().ok_or_else(no_random)?;
         let challenge = crypto::base64url(&crypto::sha256(verifier.expose().as_bytes()));
@@ -347,18 +345,18 @@ impl Inner {
             ("code_challenge", &challenge),
         ];
         let url = Url::parse_with_params(&format!("{}/authorize", self.config.accounts), params)
-            .map_err(|_| other("Die Client ID ist ungültig."))?;
+            .map_err(|_| other(text::t().e_client_invalid))?;
         self.emit(ApiEvent::OpenBrowser(String::from(url).into()));
 
         let (stream, code) = timeout(self.config.sign_in_limit, wait_for_redirect(&listener, &state))
             .await
-            .map_err(|_| other("Die Anmeldung hat zu lange gedauert. Versuch es noch einmal."))?;
+            .map_err(|_| other(text::t().e_timeout))?;
         drop(listener);
         let result = match code {
             Ok(code) => self.exchange(client_id, &code, &verifier, &redirect).await,
             Err(fault) => Err(fault),
         };
-        let page = if result.is_ok() { DONE } else { FAILED };
+        let page = if result.is_ok() { text::t().web_done } else { text::t().web_failed };
         respond(stream, "200 OK", page).await;
         let saved = result?;
 
@@ -382,7 +380,7 @@ impl Inner {
         if saved.is_err() {
             self.emit(ApiEvent::Failed {
                 cmd: ApiCmd::SignIn { client_id: client_id.into() },
-                fault: other("Windows hat die Anmeldung nicht gespeichert. Nach dem nächsten Start fehlt sie."),
+                fault: other(text::t().e_not_saved),
             });
         }
         Ok(())
@@ -404,11 +402,11 @@ impl Inner {
             ("code_verifier", verifier.expose()),
         ];
         let tokens = self.grant(&fields, 0).await.map_err(|r| match r {
-            Refused::Grant => other("Spotify hat die Anmeldung abgelehnt. Versuch es noch einmal."),
+            Refused::Grant => other(text::t().e_refused),
             Refused::Fault(f) => f,
         })?;
         let Some(refresh) = tokens.refresh_token.as_deref().map(Secret::new) else {
-            return Err(other("Spotify hat keine dauerhafte Anmeldung geliefert."));
+            return Err(other(text::t().e_refused));
         };
         // Erst die Sperre, dann die eigene Aufgabe: Ein Abbruch trifft entweder davor oder gar nicht mehr.
         let auth = self.auth.clone().lock_owned().await;
@@ -440,12 +438,8 @@ async fn listen(port: u16) -> Result<TcpListener, Fault> {
         }
         sleep(Duration::from_millis(100)).await;
     }
-    Err(Fault::Other(format!("Ein anderes Programm belegt Port {port}. Beende es und versuch es noch einmal.").into()))
+    Err(Fault::Other(text::fill(text::t().e_port, port).into()))
 }
-
-const DONE: &str = "Angemeldet. Du kannst dieses Fenster schließen.";
-const FAILED: &str = "Die Anmeldung hat nicht geklappt. Versuch es in Spotify Lite noch einmal.";
-const FOREIGN: &str = "Diese Anmeldung gehört nicht zum laufenden Versuch. Starte sie in Spotify Lite neu.";
 
 /// Wartet auf die eine echte Weiterleitung. Vorab geöffnete Verbindungen, Symbolabfragen und fremde `state`-Werte
 /// beenden den Versuch nicht, sonst könnte ihn jede Webseite stören.
@@ -468,8 +462,8 @@ async fn wait_for_redirect(listener: &TcpListener, state: &str) -> (TcpStream, R
             },
             Some((stream, target)) = rx.recv() => match judge(&target, state) {
                 Hit::Answer(result) => return (stream, result),
-                Hit::Foreign => respond(stream, "400 Bad Request", FOREIGN).await,
-                Hit::Unknown => respond(stream, "404 Not Found", "Nicht gefunden.").await,
+                Hit::Foreign => respond(stream, "400 Bad Request", text::t().web_foreign).await,
+                Hit::Unknown => respond(stream, "404 Not Found", text::t().web_unknown).await,
             },
             Some(_) = readers.join_next() => {}
         }
@@ -490,8 +484,8 @@ fn judge(target: &str, state: &str) -> Hit {
     }
     Hit::Answer(match (get("code"), get("error").as_deref()) {
         (Some(code), None) if !code.is_empty() => Ok(Secret::new(code)),
-        (_, Some("access_denied")) => Err(other("Du hast die Anmeldung bei Spotify abgelehnt.")),
-        _ => Err(other("Spotify hat die Anmeldung abgelehnt.")),
+        (_, Some("access_denied")) => Err(other(text::t().e_denied)),
+        _ => Err(other(text::t().e_refused)),
     })
 }
 /// Liest den ganzen Kopf, sonst bricht Windows die Verbindung beim Schließen hart ab.
@@ -506,10 +500,11 @@ async fn read_target(mut stream: TcpStream) -> Option<(TcpStream, String)> {
     let target = line.strip_prefix("GET ")?.split(' ').next()?.to_owned();
     target.starts_with('/').then_some((stream, target))
 }
-async fn respond(mut stream: TcpStream, status: &str, text: &str) {
+async fn respond(mut stream: TcpStream, status: &str, message: &str) {
     let page = format!(
-        "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><title>Spotify Lite</title>\
-         <body style=\"font:18px 'Segoe UI',sans-serif;margin:4rem\"><p>{text}</p></body></html>"
+        "<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><title>Spotify Lite</title>\
+         <body style=\"font:18px 'Segoe UI',sans-serif;margin:4rem\"><p>{message}</p></body></html>",
+        text::lang().code()
     );
     let answer = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\

@@ -23,9 +23,10 @@ use std::collections::BTreeSet;
 /// Alle benutzten Symbole.
 pub mod icon {
     pub use egui_phosphor::regular::{
-        ARROW_SQUARE_OUT, CARET_LEFT, CARET_RIGHT, COPY, DESKTOP, DEVICE_MOBILE, DEVICES, HEART, HOUSE,
-        MAGNIFYING_GLASS, MICROPHONE_STAGE, MINUS, MUSIC_NOTES, PALETTE, PAUSE, PLAY, PLUS, QUEUE, REPEAT, REPEAT_ONCE,
-        SHUFFLE, SKIP_BACK, SKIP_FORWARD, SPEAKER_HIGH, SPEAKER_LOW, SPEAKER_X, SQUARE, USER, WARNING_CIRCLE, X,
+        ARROW_SQUARE_OUT, CARET_DOWN, CARET_LEFT, CARET_RIGHT, CHECK, COPY, DESKTOP, DEVICE_MOBILE, DEVICES, GEAR_SIX,
+        HEART, HOUSE, MAGNIFYING_GLASS, MICROPHONE_STAGE, MINUS, MUSIC_NOTES, PAUSE, PLAY, PLUS, QUEUE, REPEAT,
+        REPEAT_ONCE, SHUFFLE, SKIP_BACK, SKIP_FORWARD, SPEAKER_HIGH, SPEAKER_LOW, SPEAKER_X, SQUARE, USER,
+        WARNING_CIRCLE, X,
     };
 }
 
@@ -58,6 +59,8 @@ pub struct View {
     pub opacity: f32,
     /// Das Cover ist unterwegs und steht nicht im Player.
     pub cover_away: bool,
+    /// Die Sprachauswahl nennt jede Sprache in ihrer Schrift.
+    pub wide_fonts: bool,
     menu_picks_playlist: bool,
     selection: Selection,
     lib_filter: String,
@@ -303,11 +306,11 @@ fn header_text(ui: &Ui, at: Pos2, s: &str) {
 /// Links und Öffnen in Spotify am Ende fast jedes Menüs.
 fn menu_links(ui: &mut Ui, uri: Uri, cx: &mut Cx<'_>) {
     use lite_core::text;
-    if widgets::menu_item(ui, text::COPY_LINK, true, cx) {
+    if widgets::menu_item(ui, text::t().copy_link, true, cx) {
         cx.act(Action::CopyLink(uri));
         ui.close();
     }
-    if widgets::menu_item(ui, text::OPEN_IN_SPOTIFY, true, cx) {
+    if widgets::menu_item(ui, text::t().open_in_spotify, true, cx) {
         cx.act(Action::OpenInSpotify(uri));
         ui.close();
     }

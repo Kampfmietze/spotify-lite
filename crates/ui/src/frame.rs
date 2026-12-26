@@ -17,12 +17,12 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     }
     let y = bar.center().y;
     // Fensterknöpfe, rechts bündig wie in Windows
-    let max = if cx.store.maximized { text::RESTORE } else { text::MAXIMIZE };
+    let max = if cx.store.maximized { text::t().restore } else { text::t().maximize };
     let max_icon = if cx.store.maximized { icon::COPY } else { icon::SQUARE };
     let caption = [
-        (icon::X, text::CLOSE, Action::CloseWindow),
+        (icon::X, text::t().close, Action::CloseWindow),
         (max_icon, max, Action::ToggleMaximize),
-        (icon::MINUS, text::MINIMIZE, Action::Minimize),
+        (icon::MINUS, text::t().minimize, Action::Minimize),
     ];
     for (i, (g, label, a)) in caption.into_iter().enumerate() {
         let c = pos2(bar.right() - 30.0 - i as f32 * 44.0, y);
@@ -32,7 +32,7 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             cx.act(a);
         }
     }
-    let palette = Icon::new(icon::PALETTE, text::COLORS).on(cx.store.color_panel);
+    let palette = Icon::new(icon::GEAR_SIX, text::t().settings).on(cx.store.color_panel);
     if widgets::icon_button(ui, Id::unique("palette"), square(pos2(bar.right() - 162.0, y), 32.0), &palette, cx.accent)
         .clicked()
     {
@@ -43,8 +43,8 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
         return;
     }
     let nav = [
-        (icon::CARET_LEFT, text::BACK, cx.store.can_back, Action::Back),
-        (icon::CARET_RIGHT, text::FORWARD, cx.store.can_forward, Action::Forward),
+        (icon::CARET_LEFT, text::t().back, cx.store.can_back, Action::Back),
+        (icon::CARET_RIGHT, text::t().forward, cx.store.can_forward, Action::Forward),
     ];
     for (i, (g, label, enabled, a)) in nav.into_iter().enumerate() {
         let r = square(pos2(bar.left() + 28.0 + i as f32 * 36.0, y), 32.0);
@@ -54,7 +54,7 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             cx.act(a);
         }
     }
-    let home = Icon::new(icon::HOUSE, text::HOME).on(cx.store.route == Route::Home && !cx.store.lyrics_big);
+    let home = Icon::new(icon::HOUSE, text::t().home).on(cx.store.route == Route::Home && !cx.store.lyrics_big);
     if widgets::icon_button(ui, Id::unique("home"), square(pos2(bar.left() + 104.0, y), 32.0), &home, cx.accent)
         .clicked()
     {
@@ -65,7 +65,7 @@ pub fn titlebar(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let field = Rect::from_center_size(pos2(bar.center().x, y), vec2(w, 32.0));
     let id = Id::unique("search-field");
     let mut q = cx.store.search_query.clone();
-    let r = widgets::field(ui, id, field, &mut q, text::SEARCH_HINT, Some(icon::MAGNIFYING_GLASS), false, cx);
+    let r = widgets::field(ui, id, field, &mut q, text::t().search_hint, Some(icon::MAGNIFYING_GLASS), false, cx);
     if r.changed() {
         cx.act(Action::SearchText(q));
     }
@@ -146,12 +146,18 @@ pub fn notices(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     type Line = (Option<usize>, String, Vec<(String, Action)>);
     let mut all: Vec<Line> = Vec::new();
     if let Some(f) = &cx.store.fault {
-        all.push((None, text::fault(f), vec![(text::RETRY.into(), Action::Retry)]));
+        all.push((None, text::fault(f), vec![(text::t().retry.into(), Action::Retry)]));
     }
     if let Some(d) = cx.store.soloist_days_left {
-        let todo =
-            vec![(text::DOWNLOAD_SOLOIST.into(), Action::SetupInstall), (text::LATER.into(), Action::HideExpiry)];
+        let todo = vec![
+            (text::t().download_soloist.into(), Action::SetupInstall),
+            (text::t().later.into(), Action::HideExpiry),
+        ];
         all.push((None, text::soloist_expires(d), todo));
+    }
+    if let Some(v) = &cx.store.update {
+        let todo = vec![(text::t().restart.into(), Action::Restart), (text::t().later.into(), Action::HideUpdate)];
+        all.push((None, text::fill(text::t().update_ready, v), todo));
     }
     all.extend(
         cx.store.notices.iter().enumerate().map(|(i, n)| (Some(i), n.text.clone(), n.action.iter().cloned().collect())),
@@ -196,10 +202,10 @@ pub fn open_dialog(cx: &mut Cx<'_>, kind: DialogKind, text: String) {
 pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
     let Some(mut d) = cx.view.dialog.take() else { return };
     let (title, ok) = match d.kind {
-        DialogKind::NewPlaylist(_) => (text::NEW_PLAYLIST, text::CREATE),
-        DialogKind::RenamePlaylist(_) | DialogKind::RenameCombo(_) => (text::RENAME, text::SAVE),
-        DialogKind::DeletePlaylist(_) => (text::DELETE_PLAYLIST_ASK, text::DELETE),
-        DialogKind::SaveCombo => (text::COMBO_NAME, text::SAVE),
+        DialogKind::NewPlaylist(_) => (text::t().new_playlist, text::t().create),
+        DialogKind::RenamePlaylist(_) | DialogKind::RenameCombo(_) => (text::t().rename, text::t().save),
+        DialogKind::DeletePlaylist(_) => (text::t().delete_playlist_ask, text::t().delete),
+        DialogKind::SaveCombo => (text::t().combo_name, text::t().save),
     };
     let needs_text = !matches!(d.kind, DialogKind::DeletePlaylist(_));
     let mut keep = true;
@@ -217,9 +223,9 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
             if needs_text {
                 let f = Rect::from_min_size(r.min + vec2(16.0, 50.0), vec2(size.x - 32.0, 36.0));
                 let hint = if matches!(d.kind, DialogKind::SaveCombo | DialogKind::RenameCombo(_)) {
-                    text::COMBO_NAME
+                    text::t().combo_name
                 } else {
-                    text::PLAYLIST_NAME
+                    text::t().playlist_name
                 };
                 let e = widgets::field(ui, Id::unique("dialog-text"), f, &mut d.text, hint, None, false, cx);
                 if d.fresh {
@@ -235,7 +241,7 @@ pub fn dialog(ui: &mut Ui, l: &Layout, cx: &mut Cx<'_>) {
                 ui,
                 Id::unique("dialog-no"),
                 pos2(b.rect.right() + 8.0, by),
-                text::CANCEL,
+                text::t().cancel,
                 false,
                 true,
                 cx,

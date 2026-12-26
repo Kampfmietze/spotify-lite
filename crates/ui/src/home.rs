@@ -19,7 +19,7 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
     let recent = &h.recent[..h.recent.len().min(6)];
     if recent.is_empty() && h.top_artists.is_empty() && h.top_tracks.is_empty() {
         let at = pane.min + Vec2::splat(style::S24);
-        widgets::blank_page(ui, at, pane.width() - 48.0, icon::MUSIC_NOTES, text::HOME_TITLE, text::EMPTY_HOME);
+        widgets::blank_page(ui, at, pane.width() - 48.0, icon::MUSIC_NOTES, text::t().home_title, text::t().empty_home);
         return;
     }
     let g = Grid::new(pane.left() + style::S24, pane.width() - 48.0, 128.0);
@@ -40,17 +40,17 @@ pub fn home(ui: &mut Ui, pane: Rect, cx: &mut Cx<'_>) {
             playlist: None,
         };
         if !recent.is_empty() {
-            section(ui, a, pos2(x, y), text::RECENT);
+            section(ui, a, pos2(x, y), text::t().recent);
             tracks::rows(ui, a, y + SECTION, &list("recent", recent), cx);
             y += list_h(recent.len());
         }
         if !artists.is_empty() {
-            section(ui, a, pos2(x, y), text::TOP_ARTISTS);
+            section(ui, a, pos2(x, y), text::t().top_artists);
             crate::tiles(ui, Id::unique("top-artists"), a, y + SECTION, &g, artists, cx);
             y += grid_h;
         }
         if !h.top_tracks.is_empty() {
-            section(ui, a, pos2(x, y), text::TOP_TRACKS);
+            section(ui, a, pos2(x, y), text::t().top_tracks);
             tracks::rows(ui, a, y + SECTION, &list("top-tracks", &h.top_tracks), cx);
         }
     });
@@ -95,7 +95,7 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
                 let ctx = Context::Uri(uri);
                 let here = store.playback.context == Some(ctx);
                 let playing = here && store.playback.playing();
-                let label = if playing { text::PAUSE } else { text::PLAY };
+                let label = if playing { text::t().pause } else { text::t().play };
                 if widgets::play_button(
                     ui,
                     Id::unique("artist-play"),
@@ -110,7 +110,9 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
                     cx.act(if here { Action::TogglePlay } else { Action::PlayContext(ctx, None) });
                 }
                 let saved = store.saved.contains(&uri) || crate::library::in_library(cx, uri);
-                let i = Icon::new(icon::HEART, if saved { text::UNSAVE } else { text::SAVE_ITEM }).size(22.0).on(saved);
+                let i = Icon::new(icon::HEART, if saved { text::t().unsave } else { text::t().save_item })
+                    .size(22.0)
+                    .on(saved);
                 if widgets::icon_button(
                     ui,
                     Id::unique("artist-heart"),
@@ -124,7 +126,7 @@ pub fn artist(ui: &mut Ui, pane: Rect, id: lite_core::Id, cx: &mut Cx<'_>) {
                 }
             }
             let y = a.top + head;
-            section(ui, a, pos2(o.x, y), text::ALBUMS);
+            section(ui, a, pos2(o.x, y), text::t().albums);
             crate::tiles(ui, Id::unique("artist-albums"), a, y + SECTION, &g, &p.albums, cx);
         },
     );

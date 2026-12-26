@@ -229,7 +229,7 @@ impl Job {
             Context::Liked => self.liked(offset).await,
             Context::Uri(Uri { kind: Kind::Playlist, id }) => self.playlist(id, offset).await,
             Context::Uri(Uri { kind: Kind::Album, id }) => self.album(id, offset).await,
-            Context::Uri(_) => Err(Fault::Other("Dafür gibt es keine Titelliste.".into())),
+            Context::Uri(_) => Err(Fault::Other(text::t().e_no_list.into())),
         }
     }
 
@@ -241,7 +241,7 @@ impl Job {
             let page: Page<TrackRow> = self.json(req).await?;
             let share = &self.inner.albums;
             Ok(TrackPage {
-                name: text::LIKED.into(),
+                name: text::t().liked.into(),
                 by: me.name,
                 by_artist: None,
                 year: None,
@@ -373,9 +373,7 @@ impl Job {
             rows = self.album_rows(id, 0).await?;
         }
         let (by, by_artist, year) = (album.by(), album.by_artist(), album.year());
-        let album = album
-            .into_ref(&self.inner.albums)
-            .ok_or_else(|| Fault::Other("Die Antwort von Spotify war unlesbar.".into()))?;
+        let album = album.into_ref(&self.inner.albums).ok_or_else(|| Fault::Other(text::t().e_unreadable.into()))?;
         Ok(TrackPage {
             name: album.name.clone(),
             by,
@@ -426,7 +424,7 @@ impl Job {
             Err(f) if transient(&f) && old.is_some() => return old.map(|(p, _)| p.into()).ok_or(f),
             Err(f) => return Err(f),
         };
-        let page = fresh.ok_or_else(|| Fault::Other("Die Antwort von Spotify war unlesbar.".into()))?;
+        let page = fresh.ok_or_else(|| Fault::Other(text::t().e_unreadable.into()))?;
         self.keep(&key, DiskArtist::from(&page)).await;
         Ok(page)
     }
@@ -596,9 +594,7 @@ impl Job {
         // Ohne die Angabe legt Spotify die Playlist öffentlich an.
         let body = json!({ "name": playlist_name(name)?, "public": false });
         let list: Playlist = self.json(Req::new(Method::POST, Area::Library, "/me/playlists").body(body)).await?;
-        let mut item = list
-            .into_item("")
-            .ok_or_else(|| Fault::Other("Die Playlist ist angelegt, aber die Antwort war unlesbar.".into()))?;
+        let mut item = list.into_item("").ok_or_else(|| Fault::Other(text::t().e_created.into()))?;
         item.editable = true;
         self.emit(ApiEvent::PlaylistCreated(item));
         Ok(())
@@ -644,7 +640,7 @@ impl Job {
 }
 
 fn playlist_name(name: &str) -> Result<&str, Fault> {
-    Some(name.trim()).filter(|n| !n.is_empty()).ok_or_else(|| Fault::Other("Der Name fehlt.".into()))
+    Some(name.trim()).filter(|n| !n.is_empty()).ok_or_else(|| Fault::Other(text::t().e_name.into()))
 }
 fn join(uris: &[Uri]) -> String {
     uris.iter().map(Uri::to_string).collect::<Vec<_>>().join(",")

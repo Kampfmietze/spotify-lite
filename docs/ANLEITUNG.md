@@ -41,7 +41,7 @@ Klick markiert, Doppelklick spielt, Rechtsklick öffnet das Menü. Titel lassen 
 
 | Ort | Inhalt |
 |---|---|
-| `%APPDATA%\Spotify Lite\settings.json` | Farben, Lautstärke, Client ID |
+| `%APPDATA%\Spotify Lite\settings.json` | Sprache, Farben, Lautstärke, Client ID |
 | `%LOCALAPPDATA%\Spotify Lite\cache` | Cover, Lyrics, Bibliothek |
 | `%LOCALAPPDATA%\Spotify Lite\soloist` | Soloist, sein Schlüssel und sein Zwischenspeicher |
 | Windows-Anmeldeinformationen, „Spotify Lite“ | Anmeldung bei Spotify |
@@ -69,4 +69,6 @@ Spotify Lite darf dabei offen sein: Die neue Fassung liegt dann bereit und gilt 
 
 `tools/anheften.py` heftet Spotify Lite an die Taskleiste, `tools/lizenzen.py` erneuert `THIRD_PARTY.md`.
 
-`tools/setup.ps1` baut das Setup nach `target\setup`. Für ein neues Release: Version in `Cargo.toml` erhöhen, committen, dann `git tag v0.2.0` und `git push origin v0.2.0`. GitHub baut den Rest. Liegt dort eine neuere Fassung, lädt auch ein älteres Setup diese. Das klappt nur, solange das Repo öffentlich ist; sonst nimmt das Setup die mitgelieferte Fassung.
+`tools/setup.ps1` baut das Setup nach `target\setup`. Für ein neues Release: Version in `Cargo.toml` erhöhen, committen, dann `git tag v0.2.0` und `git push origin v0.2.0`. GitHub baut den Rest. Liegt dort eine neuere Fassung, lädt auch ein älteres Setup diese, und die App tauscht sich beim Start selbst aus (`app/src/update.rs`). Das klappt nur, solange das Repo öffentlich ist; sonst nimmt das Setup die mitgelieferte Fassung, und die App bleibt, wie sie ist.
+
+Texte stehen je Sprache in `crates/core/src/text`. Für eine neue Sprache: Datei anlegen und eine Zeile bei `langs!` ergänzen.

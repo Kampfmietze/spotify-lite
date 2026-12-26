@@ -19,6 +19,7 @@ mod endpoints;
 mod tests;
 mod wire;
 
+pub use crypto::sha256;
 pub use endpoints::{next_offset, page_size};
 
 use auth::{Keyring, TokenStore};

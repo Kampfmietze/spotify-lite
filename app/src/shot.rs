@@ -1,5 +1,5 @@
 //! `spotify-lite --demo [--shot <ansicht> <datei.png>] [--farben <name>] [--groesse 940x600] [--zoom 1.5] [--maus x,y[,rechts]] [--ruhe aus|an|0..1] [--uhr sekunden] [--nach bilder]
-//! [--durchsicht aus|leicht|mittel|stark|sehrstark] [--vor weiss|schwarz|bunt|text]`
+//! [--sprache de|en|…] [--durchsicht aus|leicht|mittel|stark|sehrstark] [--vor weiss|schwarz|bunt|text]`
 use crate::{demo, logic::Logic};
 use egui::{Event as Ev, PointerButton, ViewportCommand, pos2};
 use lite_core::*;
@@ -26,6 +26,7 @@ pub struct Args {
     pub scenario: Option<f32>,
     pub calm: Option<CalmArg>,
     pub level: Option<SeeThrough>,
+    pub language: Option<Lang>,
     /// Was in einer Aufnahme hinter dem Fenster liegt
     pub backdrop: Option<String>,
     /// Aufnahme nach so vielen Bildern, etwa mitten in einem Übergang; der Klick aus `--maus` kommt bei Bild 40.
@@ -56,6 +57,7 @@ impl Args {
                     .position(|n| *n == s)
                     .map(|i| SeeThrough::ALL[i])
             }),
+            language: after("--sprache", 1).and_then(|s| Lang::from_code(&s)),
             backdrop: after("--vor", 1),
             size: after("--groesse", 1).and_then(|s| pair(s, 'x')).and_then(|(w, h)| Some([w, h.parse().ok()?])),
             zoom: after("--zoom", 1).and_then(|s| s.parse().ok()),
@@ -66,6 +68,9 @@ impl Args {
         }
     }
     pub fn apply(&self, s: &mut Settings) {
+        if self.language.is_some() {
+            s.language = self.language;
+        }
         if let Some(l) = self.level {
             s.see_through = l;
         }
@@ -77,7 +82,7 @@ impl Args {
         }
     }
     /// Stellt die gewünschte Ansicht her. Ohne `--shot` bleibt die Demo bedienbar.
-    pub fn prepare(&self, l: &mut Logic, _view: &mut View) -> Option<Shot> {
+    pub fn prepare(&self, l: &mut Logic, looks: &mut View) -> Option<Shot> {
         if !self.demo {
             // Ohne Demo: das echte Programm so aufnehmen, wie es gerade ist.
             return self.shot.as_ref().map(|(_, file)| self.camera(file.clone(), now_ms()));
@@ -128,6 +133,11 @@ impl Args {
                 l.store.color_panel = true;
                 l.store.settings.colors.mode = ColorMode::Own;
             }
+            "sprache" => {
+                l.store.color_panel = true;
+                looks.wide_fonts = true;
+            }
+            "neu" => l.store.update = Some("0.3.0".into()),
             "farben-cover" => l.store.color_panel = true,
             "leer" => l.act(Action::Go(Route::Tracks(Context::Uri(id(4, Kind::Playlist, 4))))),
             "laden" => {
