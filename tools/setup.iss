@@ -18,6 +18,7 @@ MinVersion=10.0.22000
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=no
+DirExistsWarning=no
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 ShowLanguageDialog=no
