@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "删除",
     save_item: "保存到音乐库",
     unsave: "从音乐库中移除",
+    pin: "置顶",
+    unpin: "取消置顶",
+    sort: "排序",
+    sort_spotify: "与 Spotify 一致",
+    sort_name: "名称",
+    sort_creator: "创建者",
+    sort_own: "自定义顺序",
 
     create: "创建",
     cancel: "取消",

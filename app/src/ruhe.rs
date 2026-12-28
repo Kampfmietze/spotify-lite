@@ -10,6 +10,8 @@ pub struct Now {
     pub at: Instant,
     pub dt: f32,
     pub focused: bool,
+    /// Den Fokus hat Windows weitergereicht, weil ein anderes Fenster wegfiel.
+    pub fell: bool,
     /// Es gibt einen Titel, und die normale Ansicht ist offen.
     pub song: bool,
     pub playing: bool,
@@ -23,6 +25,8 @@ pub struct Calm {
     /// Seit wann in der Ruheansicht keine Musik mehr läuft
     quiet: Option<Instant>,
     resting: bool,
+    /// Klick oder Taste: Jemand will die normale Ansicht.
+    woken: bool,
     /// 0 = normale Ansicht, 1 = Ruheansicht, gleichmäßig
     t: f32,
     /// Läuft nur bei Musik, daraus folgt das Schweben.
@@ -44,12 +48,15 @@ pub struct Calm {
 impl Calm {
     pub fn step(&mut self, set: &CalmSettings, n: &Now) {
         // Nach dem Wechsel zu einem anderen Programm liegt die Maus oft noch hier. Erst eine Bewegung zählt.
-        self.hover &= !n.focused;
+        // Fällt uns der Fokus nur zu, bleibt die Ruheansicht, bis sich hier wirklich jemand meldet.
+        let woken = std::mem::take(&mut self.woken);
+        let focused = woken || n.focused && !(n.fell && self.resting);
+        self.hover &= !focused;
         // Ohne Musik wird das Cover nicht groß. Zwischen zwei Titeln setzt sie kurz aus, das zählt nicht.
         self.quiet = if n.playing { None } else { self.quiet.or(Some(n.at)) };
         let stopped =
             self.quiet.is_some_and(|q| !self.resting || n.at.duration_since(q).as_secs_f32() >= style::CALM_STOP_S);
-        if n.focused || self.hover || !set.on || !n.song || stopped {
+        if focused || self.hover || !set.on || !n.song || stopped {
             self.lost = None;
             self.resting = false;
         } else {
@@ -115,6 +122,7 @@ impl Calm {
                     self.seen = None;
                     self.hover = false;
                 }
+                Ev::PointerButton { pressed: true, .. } | Ev::Key { pressed: true, .. } => self.woken = self.resting,
                 _ => {}
             }
         }
@@ -225,6 +233,7 @@ mod tests {
         animate: bool,
         song: bool,
         playing: bool,
+        fell: bool,
     }
     impl Run {
         fn new() -> Self {
@@ -235,6 +244,7 @@ mod tests {
                 animate: true,
                 song: true,
                 playing: true,
+                fell: false,
             }
         }
         fn go(&mut self, focused: bool, secs: f32) {
@@ -244,6 +254,7 @@ mod tests {
                     at: self.at,
                     dt: 1.0 / 60.0,
                     focused,
+                    fell: self.fell,
                     song: self.song,
                     playing: self.playing,
                     animate: self.animate,
@@ -274,6 +285,25 @@ mod tests {
         r.go(true, 0.2);
         assert!(r.calm.changing());
         r.go(true, 0.1);
+        assert!(!r.calm.visible());
+    }
+    #[test]
+    fn faellt_uns_der_fokus_nur_zu_bleibt_das_cover_gross() {
+        let mut r = Run::new();
+        r.go(false, 4.0);
+        r.fell = true;
+        r.go(true, 2.0);
+        assert_eq!(r.calm.eased(), 1.0);
+        r.calm.filter(&mut raw(vec![click(true)]));
+        r.go(true, 0.3);
+        assert!(!r.calm.visible(), "ein Klick holt die normale Ansicht");
+        r.go(true, 10.0);
+        assert!(!r.calm.visible(), "und sie bleibt");
+        // War noch gar keine Ruheansicht da, zählt der Fokus wie immer.
+        let mut r = Run::new();
+        r.go(false, 1.0);
+        r.fell = true;
+        r.go(true, 10.0);
         assert!(!r.calm.visible());
     }
     #[test]

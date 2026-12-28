@@ -16,6 +16,7 @@ texts! {
     search_hint filter_hint playlists albums artists tracks col_number col_title col_album col_time
     play pause next prev shuffle repeat repeat_one volume mute unmute position
     enqueue add_to_playlist to_album to_artist copy_link open_in_spotify like unlike remove_from_playlist new_playlist rename delete save_item unsave
+    pin unpin sort sort_spotify sort_name sort_creator sort_own
     create cancel save close back forward retry minimize maximize restore refresh load_more loading later done continue_ copy sign_in sign_out
     playlist_name delete_playlist_ask recent top_artists top_tracks empty_list_title searched no_results_title home_title fault_title not_available_title this_device
     empty_library empty_filter empty_list empty_liked empty_search empty_queue empty_home nothing_playing queue_note no_devices not_playable

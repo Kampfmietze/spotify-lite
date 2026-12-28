@@ -68,6 +68,10 @@ fn song_start(p: &Playback, u: Uri) -> Vec<EngineCmd> {
     v.push(EngineCmd::Play(Some(u)));
     v
 }
+/// Setzt fort. Nach längerer Pause ist Soloist oft nicht mehr das aktive Gerät; „Play“ allein liefe dann ins Leere.
+fn resume(p: &Playback) -> Vec<EngineCmd> {
+    if p.here { vec![EngineCmd::Play(None)] } else { vec![EngineCmd::Activate, EngineCmd::Play(None)] }
+}
 impl Logic {
     pub fn new(ctx: egui::Context, store: Store, backend: Option<Backend>) -> Self {
         let mut l = Self {
@@ -299,9 +303,12 @@ impl Logic {
     }
     fn set_playing(&mut self, on: bool) {
         let pos = self.store.playback.position_ms(now_ms());
+        let cmds = if on { resume(&self.store.playback) } else { vec![EngineCmd::Pause] };
         self.change(|p| p.status = if on { PlayStatus::Playing } else { PlayStatus::Paused });
         self.set_anchor(pos, on);
-        self.engine(if on { EngineCmd::Play(None) } else { EngineCmd::Pause });
+        for c in cmds {
+            self.engine(c);
+        }
         self.playback_changed(false);
     }
     /// Titel sofort zeigen, statt auf Spotify zu warten.
@@ -694,6 +701,20 @@ impl Logic {
             Action::SetCalm(c) => {
                 self.store.settings.calm = c;
                 self.save_soon();
+            }
+            Action::Pin(u, on) => {
+                self.store.settings.shelf.pin(u, on);
+                self.save_soon();
+            }
+            Action::SortLibrary(s) => {
+                self.store.settings.shelf.sort = s;
+                self.save_soon();
+            }
+            Action::MoveInLibrary(u, before) => {
+                if let Load::Ready(l) = &self.store.library {
+                    self.store.settings.shelf.place(l, u, before);
+                    self.save_soon();
+                }
             }
             Action::SetLanguage(l) => {
                 self.store.settings.language = l;

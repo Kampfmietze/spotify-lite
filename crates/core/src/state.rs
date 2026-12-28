@@ -4,6 +4,7 @@ use crate::{
     ids::*,
     model::*,
     settings::{CalmSettings, SeeThrough, Settings},
+    shelf::Sort,
     style::HIST,
 };
 use std::{
@@ -194,6 +195,11 @@ pub enum Action {
     SetColors(ColorSettings),
     SetSeeThrough(SeeThrough),
     SetCalm(CalmSettings),
+    /// In der Bibliothek oben anheften oder lösen
+    Pin(Uri, bool),
+    SortLibrary(Sort),
+    /// In der Bibliothek vor einen anderen Eintrag legen, `None` = ans Ende des Abschnitts.
+    MoveInLibrary(Uri, Option<Uri>),
     /// `None`: wie Windows
     SetLanguage(Option<crate::Lang>),
     /// Mit der neuen Fassung weitermachen

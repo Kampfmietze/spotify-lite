@@ -202,3 +202,22 @@ fn queued_songs_stay_before_recommendations() {
     assert_eq!(l.store.queue.iter().map(|t| t.id).collect::<Vec<_>>(), [q(1), q(3), q(2), q(3)].map(|t| t.id));
     assert_eq!(l.store.queue_own, 2);
 }
+#[test]
+fn media_keys_resume_a_paused_song() {
+    let p = |here| Playback { here, ..Playback::default() };
+    assert_eq!(resume(&p(true)), [EngineCmd::Play(None)]);
+    assert_eq!(resume(&p(false)), [EngineCmd::Activate, EngineCmd::Play(None)], "Gerät war nicht mehr aktiv");
+    let mut l = logic();
+    l.act(Action::PlayTracks(vec![demo::track(0).uri()]));
+    for status in [PlayStatus::Paused, PlayStatus::Idle] {
+        for key in [MediaKey::Play, MediaKey::Toggle] {
+            l.store.playback.status = status;
+            l.event(Event::Media(key));
+            assert!(l.store.playback.playing(), "{status:?} {key:?}");
+        }
+        l.event(Event::Media(MediaKey::Pause));
+        assert_eq!(l.store.playback.status, PlayStatus::Paused);
+        l.event(Event::Media(MediaKey::Pause));
+        assert_eq!(l.store.playback.status, PlayStatus::Paused, "Pause bleibt Pause");
+    }
+}

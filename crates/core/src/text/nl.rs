@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "Verwijderen",
     save_item: "Opslaan in bibliotheek",
     unsave: "Uit bibliotheek verwijderen",
+    pin: "Vastmaken",
+    unpin: "Losmaken",
+    sort: "Sorteren",
+    sort_spotify: "Zoals in Spotify",
+    sort_name: "Naam",
+    sort_creator: "Maker",
+    sort_own: "Eigen volgorde",
 
     create: "Maken",
     cancel: "Annuleren",

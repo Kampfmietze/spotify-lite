@@ -1,5 +1,5 @@
 //! `%APPDATA%\Spotify Lite\settings.json`. Hier steht nie ein Token oder Schlüssel.
-use crate::{color::ColorSettings, text::Lang};
+use crate::{color::ColorSettings, shelf::ShelfSettings, text::Lang};
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::PathBuf};
 
@@ -72,6 +72,8 @@ pub struct Settings {
     #[serde(deserialize_with = "see_through")]
     pub see_through: SeeThrough,
     pub calm: CalmSettings,
+    /// Bibliothek: Angeheftetes und Reihenfolge
+    pub shelf: ShelfSettings,
     /// Client ID der eigenen Spotify-App. Öffentlich, kein Geheimnis.
     pub client_id: Option<String>,
     pub setup_done: bool,
@@ -84,6 +86,7 @@ impl Default for Settings {
             colors: ColorSettings::default(),
             see_through: SeeThrough::default(),
             calm: CalmSettings::default(),
+            shelf: ShelfSettings::default(),
             client_id: None,
             setup_done: false,
             volume: 60,

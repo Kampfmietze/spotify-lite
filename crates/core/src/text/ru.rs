@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "Удалить",
     save_item: "Сохранить в медиатеке",
     unsave: "Удалить из медиатеки",
+    pin: "Закрепить",
+    unpin: "Открепить",
+    sort: "Сортировка",
+    sort_spotify: "Как в Spotify",
+    sort_name: "Название",
+    sort_creator: "Автор",
+    sort_own: "Свой порядок",
 
     create: "Создать",
     cancel: "Отмена",

@@ -282,13 +282,16 @@ fn finish(kind: &DialogKind, name: String, cx: &mut Cx<'_>) {
 
 /// Beim Ziehen steht neben der Maus, was gezogen wird.
 pub fn drag_label(ui: &Ui, cx: &Cx<'_>) {
-    if !egui::DragAndDrop::has_payload_of_type::<Vec<lite_core::Uri>>(ui.ctx()) {
+    let label = if egui::DragAndDrop::has_payload_of_type::<Vec<lite_core::Uri>>(ui.ctx()) {
+        text::track_count(cx.view.dragging.max(1) as u32)
+    } else if let Some(m) = egui::DragAndDrop::payload::<crate::library::Moving>(ui.ctx()) {
+        m.name.to_string()
+    } else {
         return;
-    }
+    };
     let Some(p) = ui.ctx().pointer_hover_pos() else { return };
     let painter = ui.ctx().layer_painter(egui::LayerId::new(Order::Tooltip, Id::unique("drag-label")));
-    let g =
-        widgets::galley(&painter, &text::track_count(cx.view.dragging.max(1) as u32), style::SMALL, ink(1.0), 200.0);
+    let g = widgets::galley(&painter, &label, style::SMALL, ink(1.0), 200.0);
     let at: Pos2 = p + vec2(14.0, 10.0);
     let r = Rect::from_min_size(at, g.size() + vec2(16.0, 8.0));
     widgets::popup(&painter, r, 6.0, &cx.store.palette);

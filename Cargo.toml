@@ -4,7 +4,7 @@ members = ["app", "crates/*"]
 exclude = ["spikes"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [workspace.dependencies]
@@ -32,8 +32,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "webp"
 keyring = "4.2"
 souvlaki = "0.9"
 raw-window-handle = "0.6"
-windows = { version = "0.62", features = ["UI_Shell"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_HiDpi", "Win32_Graphics_Dwm", "Win32_System_LibraryLoader", "Win32_Security", "Win32_System_Registry", "Win32_Globalization"] }
+windows = { version = "0.62", features = ["UI_Shell", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_HiDpi", "Win32_UI_Accessibility", "Win32_Graphics_Dwm", "Win32_System_LibraryLoader", "Win32_Security", "Win32_System_Registry", "Win32_Globalization"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

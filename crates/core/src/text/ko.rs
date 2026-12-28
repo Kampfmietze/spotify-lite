@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "삭제",
     save_item: "라이브러리에 저장",
     unsave: "라이브러리에서 삭제",
+    pin: "고정",
+    unpin: "고정 해제",
+    sort: "정렬",
+    sort_spotify: "Spotify와 동일",
+    sort_name: "이름",
+    sort_creator: "만든 사람",
+    sort_own: "직접 정한 순서",
 
     create: "만들기",
     cancel: "취소",

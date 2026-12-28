@@ -4,6 +4,7 @@ mod backend;
 mod demo;
 mod fonts;
 mod install;
+mod leiste;
 mod logic;
 mod ruhe;
 mod shot;
@@ -11,6 +12,7 @@ mod szenario;
 mod textures;
 mod umzug;
 mod update;
+mod vorn;
 mod win;
 
 use backend::Backend;
@@ -61,6 +63,8 @@ struct App {
     cleanup: umzug::Cleanup,
     /// Das Setup möchte, dass die App sich an die Taskleiste heften lässt.
     pin: bool,
+    /// Knöpfe in der Vorschau der Taskleiste
+    bar: leiste::Bar,
     out: Vec<Action>,
 }
 
@@ -72,6 +76,7 @@ impl App {
             _ => 0,
         };
         win::set_icon(hwnd);
+        vorn::watch(hwnd);
         // Strg+Plus würde das Fenster rechnerisch unter die Mindestgröße schieben.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let mut settings = if args.demo { Settings::default() } else { Settings::load() };
@@ -89,6 +94,7 @@ impl App {
                 ctx.request_repaint();
             }
         });
+        let bar = leiste::Bar::new(hwnd, cc.egui_ctx.clone(), sink.clone());
         let backend = if args.demo { None } else { Some(Backend::start(&settings, sink, hwnd)?) };
         if let Some(b) = backend.as_ref().filter(|_| args.shot.is_none() && args.scenario.is_none()) {
             b.handle().spawn(update::at_start(b.client.clone(), b.sink.clone()));
@@ -145,6 +151,7 @@ impl App {
                 .map(|m| szenario::Scenario::new(m, matches!(args.calm, Some(shot::CalmArg::On)))),
             cleanup: umzug::Cleanup::new(),
             pin: !args.demo && win::wants_pin(),
+            bar,
             out: Vec::new(),
         })
     }
@@ -221,6 +228,7 @@ impl App {
                 at: self.last,
                 dt,
                 focused,
+                fell: focused && vorn::fell_to_us(),
                 song: s.playback.track.is_some() && s.setup.is_none(),
                 playing: s.playback.on(),
                 animate: s.animate,
@@ -313,6 +321,7 @@ impl eframe::App for App {
                 self.logic.act(Action::Next);
             }
         }
+        self.bar.sync(&self.logic.store.playback);
         if let Some(t) = self.logic.tick() {
             ctx.request_repaint_after_secs(t);
         }
@@ -456,6 +465,7 @@ impl eframe::App for App {
         for a in std::mem::take(&mut self.out) {
             self.logic.act(a);
         }
+        self.bar.sync(&self.logic.store.playback);
         if self.logic.store.restart {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

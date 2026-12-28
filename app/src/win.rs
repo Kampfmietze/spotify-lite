@@ -22,9 +22,10 @@ use windows_sys::Win32::{
     UI::Shell::{DefSubclassProc, SetCurrentProcessExplicitAppUserModelID, SetWindowSubclass},
     UI::WindowsAndMessaging::{
         DefWindowProcW, FindWindowW, GA_ROOT, GetAncestor, GetSystemMetrics, GetWindowRect, ICON_BIG, ICON_SMALL,
-        IMAGE_ICON, IsIconic, LR_SHARED, LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, SM_CXICON, SM_CXSCREEN,
-        SM_CXSMICON, SM_CXVIRTUALSCREEN, SM_XVIRTUALSCREEN, SPI_GETCLIENTAREAANIMATION, SW_RESTORE, SendMessageW,
-        SetForegroundWindow, ShowWindow, SystemParametersInfoW, WM_NCACTIVATE, WM_SETICON, WindowFromPoint,
+        IMAGE_ICON, IsIconic, LR_SHARED, LoadImageW, MB_ICONINFORMATION, MB_OK, MessageBoxW, RegisterWindowMessageW,
+        SM_CXICON, SM_CXSCREEN, SM_CXSMICON, SM_CXVIRTUALSCREEN, SM_XVIRTUALSCREEN, SPI_GETCLIENTAREAANIMATION,
+        SW_RESTORE, SendMessageW, SetForegroundWindow, ShowWindow, SystemParametersInfoW, WM_NCACTIVATE, WM_SETICON,
+        WindowFromPoint,
     },
 };
 
@@ -54,6 +55,16 @@ pub fn set_icon(hwnd: isize) {
             }
         }
     }
+}
+/// Kantenlänge eines großen Symbols bei der Skalierung dieses Fensters
+pub fn icon_px(hwnd: isize) -> i32 {
+    // SAFETY: reine Abfragen; ein ungültiges Handle liefert 0.
+    unsafe { GetSystemMetricsForDpi(SM_CXICON, GetDpiForWindow(hwnd as HWND).max(96)) }.max(16)
+}
+/// Nummer einer Nachricht, die Windows unter diesem Namen verschickt
+pub fn message(name: &str) -> u32 {
+    // SAFETY: nullterminierter Puffer, der den Aufruf überlebt
+    unsafe { RegisterWindowMessageW(wide(name).as_ptr()) }
 }
 /// Sprache der Windows-Oberfläche
 pub fn language() -> lite_core::Lang {
@@ -158,14 +169,22 @@ pub fn animations_on() -> bool {
 }
 /// Sind die Transparenzeffekte in Windows eingeschaltet?
 pub fn transparency_on() -> bool {
-    let (mut on, mut len) = (1u32, 4u32);
+    personal("EnableTransparency", true)
+}
+/// Ist die Taskleiste hell?
+pub fn light_taskbar() -> bool {
+    personal("SystemUsesLightTheme", false)
+}
+/// Ein Schalter aus „Personalisierung“. Fehlt er, gilt `default`.
+fn personal(name: &str, default: bool) -> bool {
+    let (mut on, mut len) = (u32::from(default), 4u32);
     let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-    // SAFETY: nullterminierte Namen, `on` fasst genau die vier Byte eines DWORD. Fehlt der Wert, bleibt es bei 1.
+    // SAFETY: nullterminierte Namen, `on` fasst genau die vier Byte eines DWORD und bleibt sonst, wie es ist.
     unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             key.as_ptr(),
-            wide("EnableTransparency").as_ptr(),
+            wide(name).as_ptr(),
             RRF_RT_REG_DWORD,
             std::ptr::null_mut(),
             (&raw mut on).cast(),

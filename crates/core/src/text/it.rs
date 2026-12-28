@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "Elimina",
     save_item: "Salva nella libreria",
     unsave: "Rimuovi dalla libreria",
+    pin: "Fissa in alto",
+    unpin: "Non fissare più",
+    sort: "Ordina",
+    sort_spotify: "Come su Spotify",
+    sort_name: "Nome",
+    sort_creator: "Autore",
+    sort_own: "Ordine personalizzato",
 
     create: "Crea",
     cancel: "Annulla",

@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "Sil",
     save_item: "Kitaplığa kaydet",
     unsave: "Kitaplıktan kaldır",
+    pin: "Sabitle",
+    unpin: "Sabitlemeyi kaldır",
+    sort: "Sırala",
+    sort_spotify: "Spotify'daki gibi",
+    sort_name: "Ad",
+    sort_creator: "Oluşturan",
+    sort_own: "Özel sıralama",
 
     create: "Oluştur",
     cancel: "İptal",

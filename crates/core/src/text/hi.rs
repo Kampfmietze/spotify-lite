@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "मिटाएँ",
     save_item: "लाइब्रेरी में सेव करें",
     unsave: "लाइब्रेरी से हटाएँ",
+    pin: "पिन करें",
+    unpin: "पिन हटाएँ",
+    sort: "क्रम से लगाएँ",
+    sort_spotify: "Spotify जैसा",
+    sort_name: "नाम",
+    sort_creator: "बनाने वाला",
+    sort_own: "अपना क्रम",
 
     create: "बनाएँ",
     cancel: "रद्द करें",

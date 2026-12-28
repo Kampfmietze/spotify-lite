@@ -37,11 +37,15 @@ Soloist läuft 90 Tage nach seinem Baudatum ab. Spotify Lite weist ab 14 Tagen v
 
 Klick markiert, Doppelklick spielt, Rechtsklick öffnet das Menü. Titel lassen sich auf Playlists in der Bibliothek ziehen.
 
+Rechtsklick auf einen Eintrag der Bibliothek heftet ihn oben an. Mit der Maus gezogen lässt er sich verschieben, und der Knopf neben dem Plus sortiert nach Name, Ersteller oder eigener Reihenfolge. Das gilt nur in Spotify Lite, Spotify selbst gibt dafür keine Schnittstelle her.
+
+Liegt die Maus über dem Symbol in der Taskleiste, zeigt die Vorschau Knöpfe für zurück, Play/Pause und weiter.
+
 ## Wo liegt was?
 
 | Ort | Inhalt |
 |---|---|
-| `%APPDATA%\Spotify Lite\settings.json` | Sprache, Farben, Lautstärke, Client ID |
+| `%APPDATA%\Spotify Lite\settings.json` | Sprache, Farben, Lautstärke, Reihenfolge der Bibliothek, Client ID |
 | `%LOCALAPPDATA%\Spotify Lite\cache` | Cover, Lyrics, Bibliothek |
 | `%LOCALAPPDATA%\Spotify Lite\soloist` | Soloist, sein Schlüssel und sein Zwischenspeicher |
 | Windows-Anmeldeinformationen, „Spotify Lite“ | Anmeldung bei Spotify |

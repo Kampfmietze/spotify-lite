@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "削除",
     save_item: "ライブラリに保存",
     unsave: "ライブラリから削除",
+    pin: "ピン留め",
+    unpin: "ピン留めを外す",
+    sort: "並べ替え",
+    sort_spotify: "Spotifyと同じ",
+    sort_name: "名前",
+    sort_creator: "作成者",
+    sort_own: "カスタム順",
 
     create: "作成",
     cancel: "キャンセル",

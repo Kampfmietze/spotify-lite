@@ -53,6 +53,13 @@ pub const TEXTS: Texts = Texts {
     delete: "Hapus",
     save_item: "Simpan ke koleksi",
     unsave: "Hapus dari koleksi",
+    pin: "Sematkan",
+    unpin: "Lepas sematan",
+    sort: "Urutkan",
+    sort_spotify: "Seperti di Spotify",
+    sort_name: "Nama",
+    sort_creator: "Pembuat",
+    sort_own: "Urutan sendiri",
 
     create: "Buat",
     cancel: "Batal",

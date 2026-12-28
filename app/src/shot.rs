@@ -139,6 +139,11 @@ impl Args {
             }
             "neu" => l.store.update = Some("0.3.0".into()),
             "farben-cover" => l.store.color_panel = true,
+            "bibliothek" => {
+                l.act(Action::SortLibrary(Sort::Name));
+                l.act(Action::Pin(id(4, Kind::Playlist, 0), true));
+                l.act(Action::Pin(id(2, Kind::Album, 2), true));
+            }
             "leer" => l.act(Action::Go(Route::Tracks(Context::Uri(id(4, Kind::Playlist, 4))))),
             "laden" => {
                 l.store.pages.insert(pl, Load::Loading);

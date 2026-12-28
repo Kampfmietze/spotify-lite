@@ -146,4 +146,21 @@ mod tests {
         assert_eq!(run("summe", Some(format!("0.2.0 {wrong}"))), (None, b"alt".to_vec(), 1));
         assert_eq!(run("privat", None), (None, b"alt".to_vec(), 1));
     }
+    /// Gegen das echte Release: `cargo test -p spotify-lite echtes_release -- --ignored --nocapture`
+    #[test]
+    #[ignore = "braucht Netz und lädt die ganze exe"]
+    fn echtes_release_kommt_an() {
+        let dir = std::env::temp_dir().join(format!("spotify-lite-release-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("Ordner");
+        let exe = dir.join("spotify-lite.exe");
+        std::fs::write(&exe, b"alt").expect("exe");
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Laufzeit");
+        let client = reqwest::Client::new();
+        let got = rt.block_on(check(&client, RELEASE, &exe, "0.1.0"));
+        let size = std::fs::metadata(&exe).expect("exe").len();
+        let again = got.as_deref().and_then(|v| rt.block_on(check(&client, RELEASE, &exe, v)));
+        println!("{got:?}, {size} Byte in {}", exe.display());
+        assert!(got.is_some() && size > 5_000_000);
+        assert_eq!(again, None, "die neueste Fassung lädt nichts mehr");
+    }
 }

@@ -18,6 +18,16 @@ fn put(slot: &Slot, e: Option<Engine>) -> Option<Engine> {
     std::mem::replace(&mut *slot.lock().unwrap_or_else(PoisonError::into_inner), e)
 }
 
+/// Was Windows und damit Medientasten, Kopfhörer und Stream Deck sehen. Solange ein Titel dasteht, lässt er sich
+/// fortsetzen, auch wenn Soloist nach einer Pause „idle“ meldet: Das ist „angehalten“, nicht „beendet“.
+fn media_state(p: &Playback, progress: Option<MediaPosition>) -> MediaPlayback {
+    match p.status {
+        PlayStatus::Playing | PlayStatus::Buffering => MediaPlayback::Playing { progress },
+        PlayStatus::Idle if p.track.is_none() => MediaPlayback::Stopped,
+        PlayStatus::Paused | PlayStatus::Idle => MediaPlayback::Paused { progress },
+    }
+}
+
 pub struct Backend {
     pub sink: Sink,
     pub client: reqwest::Client,
@@ -101,11 +111,7 @@ impl Backend {
             });
         }
         let progress = Some(MediaPosition(Duration::from_millis(p.position_ms(now_ms()))));
-        let _ = m.set_playback(match p.status {
-            PlayStatus::Playing | PlayStatus::Buffering => MediaPlayback::Playing { progress },
-            PlayStatus::Paused => MediaPlayback::Paused { progress },
-            PlayStatus::Idle => MediaPlayback::Stopped,
-        });
+        let _ = m.set_playback(media_state(p, progress));
     }
     pub fn api(&self, c: ApiCmd) {
         self.api.send(c);
@@ -192,5 +198,21 @@ impl Backend {
         }
         #[cfg(not(feature = "lyrics"))]
         (self.sink)(Event::Lyrics { track: t.id, result: Ok(Lyrics::Missing) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ein_stehender_titel_gilt_windows_als_angehalten() {
+        let state = |status, track: bool| {
+            let track = track.then(|| crate::demo::track(0));
+            media_state(&Playback { status, track, ..Playback::default() }, None)
+        };
+        assert_eq!(state(PlayStatus::Playing, true), MediaPlayback::Playing { progress: None });
+        assert_eq!(state(PlayStatus::Paused, true), MediaPlayback::Paused { progress: None });
+        assert_eq!(state(PlayStatus::Idle, true), MediaPlayback::Paused { progress: None });
+        assert_eq!(state(PlayStatus::Idle, false), MediaPlayback::Stopped);
     }
 }
